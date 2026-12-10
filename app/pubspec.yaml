@@ -1,0 +1,11 @@
+name: ingenium_edu_ai
+description: Educational AI assistant
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  uses-material-design: true
