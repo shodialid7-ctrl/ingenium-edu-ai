@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'ai_engine.dart';
+import 'model_profiles.dart';
 import 'key_vault.dart';
 import 'study_core.dart';
 import 'document_view.dart';
@@ -78,6 +79,11 @@ class _StudyAiState extends State<StudyAi> {
   @override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text(widget.exam?t('Optional AI exam','Экзамен с ИИ (по желанию)','AI imtihon (ixtiyoriy)'):t('Optional AI cards','Карточки с ИИ (по желанию)','AI kartochkalar (ixtiyoriy)')),
     DropdownButton<AiProvider>(value:provider,items:AiProvider.values.map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:busy?null:(p){if(p!=null)setState(()=>provider=p);}),
+    OutlinedButton.icon(onPressed:busy?null:()async{
+      final profile=await selectModelProfile(context,widget.language);
+      if(!mounted||profile==null)return;
+      setState((){provider=profile.provider;model.text=profile.model;if(provider==AiProvider.local)endpoint.text=profile.endpoint;error=null;});
+    },icon:const Icon(Icons.memory),label:Text(t('AI Model Center','Центр ИИ-моделей','AI modellar markazi'))),
     if(provider!=AiProvider.offline)...[
       TextField(controller:topic,enabled:!busy,maxLength:150,decoration:InputDecoration(labelText:t('Topic','Тема','Mavzu'))),
       TextField(controller:model,enabled:!busy,decoration:const InputDecoration(labelText:'Model ID')),
