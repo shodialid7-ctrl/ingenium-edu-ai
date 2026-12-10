@@ -1,7 +1,7 @@
 name: ingenium_edu_ai
 description: Educational AI assistant
 publish_to: none
-version: 0.17.0+17
+version: 0.18.0+18
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
@@ -9,5 +9,8 @@ dependencies:
     sdk: flutter
   shared_preferences: ^2.3.5
   flutter_secure_storage: ^10.3.1
+  file_picker: ^8.3.7
+  pdfrx: ^2.13.1
+  xml: ^6.5.0
 flutter:
   uses-material-design: true
