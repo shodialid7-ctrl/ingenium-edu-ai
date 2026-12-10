@@ -92,9 +92,9 @@ class _AiChatState extends State<AiChat> {
     },icon:const Icon(Icons.memory),label:Text(widget.language=='ru'?'Центр ИИ-моделей':widget.language=='uz'?'AI modellar markazi':'AI Model Center')),
     if(provider==AiProvider.offline)const Text('AI disabled. Study and exams remain available offline.'),
     if(provider!=AiProvider.offline)...[
-      TextField(controller:model,enabled:!busy,decoration:const InputDecoration(labelText:'Exact model ID')),
+      TextField(controller:model,enabled:!busy,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:const InputDecoration(labelText:'Exact model ID')),
       if(provider==AiProvider.local)
-        TextField(controller:endpoint,enabled:!busy,decoration:const InputDecoration(labelText:'Loopback endpoint'))
+        TextField(controller:endpoint,enabled:!busy,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:const InputDecoration(labelText:'Loopback endpoint'))
       else
         TextField(controller:token,enabled:!busy&&!vaultBusy,onChanged:(_){if(consent)setState(()=>consent=false);},obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Your API key')),
       if(cloud) Wrap(spacing:8,children:[
