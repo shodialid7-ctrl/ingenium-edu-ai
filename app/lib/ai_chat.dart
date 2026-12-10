@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_engine.dart';
 import 'key_vault.dart';
+import 'voice_tools.dart';
 
 class AiChat extends StatefulWidget {
   final String language;
@@ -96,12 +97,17 @@ class _AiChatState extends State<AiChat> {
       ]),
       if(vaultStatus!=null) Text(vaultStatus!),
       TextField(controller:prompt,enabled:!busy,maxLength:4000,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);}),
+      OutlinedButton.icon(onPressed:busy||vaultBusy?null:()async{
+        final text=await voiceInput(context,widget.language);
+        if(mounted&&text!=null)setState((){prompt.text=text.length>4000?text.substring(0,4000):text;consent=false;});
+      },icon:const Icon(Icons.mic),label:Text(widget.language=='ru'?'Голосовой ввод':widget.language=='uz'?'Ovozli kiritish':'Voice input')),
       CheckboxListTile(value:consent,onChanged:busy||vaultBusy?null:(v)=>setState(()=>consent=v??false),title:Text(provider==AiProvider.local?'Send this message to your local engine.':'Send this message to ${provider.name}. Provider fees and data processing may apply.')),
       FilledButton(onPressed:busy||vaultBusy||!consent||!ready?null:send,child:Text(busy?'Loading…':'Send')),
     ],
     if(error!=null)Text(error!),
     TextButton(onPressed:busy||!ready?null:clearHistory,child:const Text('Clear local history')),
     const Text('History is stored locally without encryption. Avoid sensitive information.'),
+    if(messages.isNotEmpty)SpeakText(text:messages.last,language:widget.language),
     for(final message in messages)Card(child:Padding(padding:const EdgeInsets.all(12),child:SelectableText(message))),
   ]);
 }
