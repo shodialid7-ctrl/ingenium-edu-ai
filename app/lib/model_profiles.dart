@@ -98,7 +98,7 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       ],
       FilledButton(onPressed:busy||!loaded||profiles.length>=50?null:add,child:Text(t('Save profile','Сохранить профиль','Profilni saqlash'))),
       if(error!=null)Text(error!),
-    ])))),
+    ]))),
     actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(context),child:Text(t('Close','Закрыть','Yopish')))],
   ));
 }
