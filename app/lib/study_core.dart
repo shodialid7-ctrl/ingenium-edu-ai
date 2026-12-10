@@ -12,7 +12,7 @@ class StudyCard {
   bool isDue(DateTime now) => !due.isAfter(now);
 }
 List<StudyCard> importCards(String source, String subject) {
-  if(subject.trim().isEmpty || source.length > 12000) throw FormatException('Invalid input');
+  if(subject.trim().isEmpty || subject.trim().length > 500 || source.length > 12000) throw FormatException('Invalid input');
   final rows = <StudyCard>[];
   for(final line in source.split('\n')) {
     if(line.trim().isEmpty) continue;
