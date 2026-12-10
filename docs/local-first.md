@@ -6,3 +6,6 @@ Migration: replace mandatory FastAPI chat endpoint with direct provider clients;
 
 ## Local AI
 Support user-configured Ollama, LM Studio and llama.cpp endpoints, with loopback-only defaults and explicit approval for LAN connections. No cloud fallback without consent. Each study feature independently selects offline, cloud or local AI. GGUF import and embedded inference are future platform-specific work. Never transmit cloud credentials to local endpoints. Test offline operation and endpoint failures on Android and Windows.
+
+## Credential storage V0.16
+Cloud keys can be explicitly saved, loaded or removed per provider using flutter_secure_storage 10.x. No key is saved automatically. Android requires API 23 or higher; disable or exclude credential storage from Android backups during platform setup. Verify release builds, persistence after restart, provider isolation and deletion on physical Android and Windows. Storage failures must not fall back to plaintext. Chat history remains unencrypted for now.
