@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_engine.dart';
+import 'key_vault.dart';
 
 class AiChat extends StatefulWidget {
   final String language;
@@ -12,7 +13,9 @@ class _AiChatState extends State<AiChat> {
   final token = TextEditingController(), prompt = TextEditingController(), model = TextEditingController();
   final messages = <String>[];
   AiProvider provider = AiProvider.offline;
-  bool busy = false, consent = false, ready = false;
+  bool busy = false, consent = false, ready = false, vaultBusy = false;
+  String? vaultStatus;
+  bool get cloud => provider != AiProvider.offline && provider != AiProvider.local;
   String? error;
   @override void initState(){super.initState();restore();}
   Future<void> restore() async {
@@ -33,11 +36,34 @@ class _AiChatState extends State<AiChat> {
   }
   void selectProvider(AiProvider? value){
     if(value==null)return;
-    setState((){provider=value;token.clear();model.clear();consent=false;error=null;});
+    setState((){provider=value;token.clear();model.clear();consent=false;error=null;vaultStatus=null;});
+  }
+  Future<void> manageKey(String action) async {
+    if (!cloud || busy || vaultBusy) return;
+    final selected = provider;
+    setState((){vaultBusy=true;consent=false;vaultStatus=null;});
+    try {
+      if(action=='save') {
+        await KeyVault.save(selected,token.text);
+      } else if(action=='load') {
+        final saved=await KeyVault.read(selected);
+        if(mounted)token.text=saved??'';
+        if(mounted)setState(()=>vaultStatus=saved==null?'No saved key':'Key loaded');
+        return;
+      } else if(action=='delete') {
+        await KeyVault.remove(selected);
+        if(mounted)token.clear();
+      }
+      if(mounted)setState(()=>vaultStatus=action=='save'?'Key saved securely':'Saved key removed');
+    } catch (_) {
+      if(mounted)setState(()=>vaultStatus='Secure storage operation failed');
+    } finally {
+      if(mounted)setState(()=>vaultBusy=false);
+    }
   }
   @override void dispose(){endpoint.dispose();token.dispose();prompt.dispose();model.dispose();super.dispose();}
   Future<void> send() async {
-    if(!ready||busy||!consent||provider==AiProvider.offline)return;
+    if(!ready||busy||vaultBusy||!consent||provider==AiProvider.offline)return;
     final message=prompt.text.trim();
     if(message.isEmpty||model.text.trim().isEmpty||(provider!=AiProvider.local&&token.text.trim().isEmpty)){
       setState(()=>error='Enter message, model and required key');return;
@@ -55,17 +81,23 @@ class _AiChatState extends State<AiChat> {
   }
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(20),children:[
     if(!ready)const LinearProgressIndicator(),
-    DropdownButton<AiProvider>(value:provider,items:AiProvider.values.map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:busy?null:selectProvider),
+    DropdownButton<AiProvider>(value:provider,items:AiProvider.values.map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:busy||vaultBusy?null:selectProvider),
     if(provider==AiProvider.offline)const Text('AI disabled. Study and exams remain available offline.'),
     if(provider!=AiProvider.offline)...[
       TextField(controller:model,enabled:!busy,decoration:const InputDecoration(labelText:'Exact model ID')),
       if(provider==AiProvider.local)
         TextField(controller:endpoint,enabled:!busy,decoration:const InputDecoration(labelText:'Loopback endpoint'))
       else
-        TextField(controller:token,enabled:!busy,obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Your API key (session only)')),
+        TextField(controller:token,enabled:!busy&&!vaultBusy,onChanged:(_){if(consent)setState(()=>consent=false);},obscureText:true,autocorrect:false,enableSuggestions:false,decoration:const InputDecoration(labelText:'Your API key')),
+      if(cloud) Wrap(spacing:8,children:[
+        OutlinedButton(onPressed:busy||vaultBusy?null:()=>manageKey('save'),child:const Text('Save key')),
+        OutlinedButton(onPressed:busy||vaultBusy?null:()=>manageKey('load'),child:const Text('Load key')),
+        TextButton(onPressed:busy||vaultBusy?null:()=>manageKey('delete'),child:const Text('Delete saved key')),
+      ]),
+      if(vaultStatus!=null) Text(vaultStatus!),
       TextField(controller:prompt,enabled:!busy,maxLength:4000,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);}),
-      CheckboxListTile(value:consent,onChanged:busy?null:(v)=>setState(()=>consent=v??false),title:Text(provider==AiProvider.local?'Send this message to your local engine.':'Send this message to ${provider.name}. Provider fees and data processing may apply.')),
-      FilledButton(onPressed:busy||!consent||!ready?null:send,child:Text(busy?'Loading…':'Send')),
+      CheckboxListTile(value:consent,onChanged:busy||vaultBusy?null:(v)=>setState(()=>consent=v??false),title:Text(provider==AiProvider.local?'Send this message to your local engine.':'Send this message to ${provider.name}. Provider fees and data processing may apply.')),
+      FilledButton(onPressed:busy||vaultBusy||!consent||!ready?null:send,child:Text(busy?'Loading…':'Send')),
     ],
     if(error!=null)Text(error!),
     TextButton(onPressed:busy||!ready?null:clearHistory,child:const Text('Clear local history')),
