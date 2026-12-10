@@ -1,0 +1,26 @@
+name: Flutter checks
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/flutter-ci.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/flutter-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
