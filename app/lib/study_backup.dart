@@ -50,8 +50,10 @@ class StudyBackup {
   }
   Future<bool> exportFile() async {
     final bytes=encode();
-    final result=await FilePicker.platform.saveFile(dialogTitle:'Export INGENIUM study backup',fileName:'ingenium-study-backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:bytes);
-    return result!=null;
+    final result=await FilePicker.platform.saveFile(dialogTitle:'Export INGENIUM study backup',fileName:'ingenium-study-backup.json',type:FileType.custom,allowedExtensions:['json'],bytes:Platform.isAndroid?bytes:null);
+    if(result==null)return false;
+    if(Platform.isWindows){await File(result).writeAsBytes(bytes,flush:true);}
+    return true;
   }
   static Future<StudyBackup?> pick() async {
     final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json'],allowMultiple:false,withData:false);
