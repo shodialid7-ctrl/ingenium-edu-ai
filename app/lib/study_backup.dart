@@ -33,7 +33,7 @@ class StudyBackup {
   Uint8List encode(){
     final bytes=Uint8List.fromList(utf8.encode(jsonEncode({'format':'ingenium-study-backup','version':1,'cards':cards.map(cardJson).toList(),'exams':exams.map((e)=>e.toJson()).toList()})));
     // Validate our own export with the same rules as an imported file.
-    decode(bytes);
+    StudyBackup.decode(bytes);
     return bytes;
   }
   StudyBackup merge(StudyBackup incoming){
