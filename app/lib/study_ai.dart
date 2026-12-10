@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'ai_engine.dart';
 import 'key_vault.dart';
 import 'study_core.dart';
+import 'document_view.dart';
 
 class StudyAi extends StatefulWidget {
   final String language;
@@ -53,6 +54,20 @@ class _StudyAiState extends State<StudyAi> {
     }catch(_){if(mounted)setState(()=>error=t('Generation failed. Check saved key, model, connection and output format.','Ошибка генерации. Проверьте сохранённый ключ, модель, соединение и формат ответа.','Generatsiya xatosi. Kalit, model, aloqa va javob formatini tekshiring.'));}
     finally{if(mounted)setState(()=>busy=false);}
   }
+  Future<void> importMaterial() async {
+    if(busy)return;
+    setState(()=>busy=true);
+    try{
+      final text=await pickDocumentText();
+      if(!mounted||text==null)return;
+      if(text.length>10000){
+        setState(()=>error=t('Document is longer than 10,000 characters. Select a shorter excerpt in Files.','Документ длиннее 10 000 символов. Выберите отрывок в разделе «Файлы».','Hujjat 10 000 belgidan uzun. Fayllardan qisqaroq parcha tanlang.'));
+        return;
+      }
+      setState((){material.text=text;error=null;});
+    }catch(_){if(mounted)setState(()=>error=t('Document import failed','Не удалось импортировать документ','Hujjatni import qilib bo‘lmadi'));}
+    finally{if(mounted)setState(()=>busy=false);}
+  }
   void accept(){
     try{
       final rows=importCards(preview.text,generatedTopic);
@@ -68,6 +83,7 @@ class _StudyAiState extends State<StudyAi> {
       TextField(controller:model,enabled:!busy,decoration:const InputDecoration(labelText:'Model ID')),
       if(provider==AiProvider.local)TextField(controller:endpoint,enabled:!busy,decoration:const InputDecoration(labelText:'Local endpoint'))
       else Text(t('Save the provider key in the AI tab first.','Сначала сохраните ключ провайдера во вкладке ИИ.','Avval AI bo‘limida provayder kalitini saqlang.')),
+      OutlinedButton.icon(onPressed:busy?null:importMaterial,icon:const Icon(Icons.attach_file),label:Text(t('Import local document','Импорт локального документа','Mahalliy hujjatni import qilish'))),
       TextField(controller:material,enabled:!busy,maxLength:10000,maxLines:4,decoration:InputDecoration(labelText:t('Optional source text','Исходный текст (необязательно)','Manba matni (ixtiyoriy)'))),
       FilledButton(onPressed:busy?null:generate,child:Text(busy?t('Generating…','Генерация…','Yaratilmoqda…'):t('Generate 5 items','Создать 5 заданий','5 ta topshiriq yaratish'))),
     ],
