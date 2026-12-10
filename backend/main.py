@@ -49,3 +49,18 @@ def chat(request: ChatRequest, authorization: str = Header(default="")):
         return {"reply":reply,"provider":request.provider}
     except Exception:
         raise HTTPException(502,"AI provider request failed") from None
+
+from fastapi import UploadFile, File
+from documents import extract_text, MAX_BYTES
+
+@app.post("/documents/extract")
+def extract_document(file: UploadFile = File(...), authorization: str = Header(default="")):
+    token = os.getenv("INGENIUM_ACCESS_TOKEN")
+    if not token or not compare_digest(authorization.encode(), ("Bearer "+token).encode()):
+        raise HTTPException(401, "Unauthorized")
+    try:
+        return {"text": extract_text(file.filename or "", file.file.read(MAX_BYTES+1))}
+    except Exception:
+        raise HTTPException(422, "Unable to extract document") from None
+    finally:
+        file.file.close()
