@@ -7,5 +7,6 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  shared_preferences: ^2.3.5
 flutter:
   uses-material-design: true
