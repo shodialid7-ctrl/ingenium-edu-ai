@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_engine.dart';
+import 'model_profiles.dart';
 import 'key_vault.dart';
 import 'voice_tools.dart';
 
@@ -83,6 +84,12 @@ class _AiChatState extends State<AiChat> {
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(20),children:[
     if(!ready)const LinearProgressIndicator(),
     DropdownButton<AiProvider>(value:provider,items:AiProvider.values.map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:busy||vaultBusy?null:selectProvider),
+    OutlinedButton.icon(onPressed:busy||vaultBusy?null:()async{
+      final profile=await selectModelProfile(context,widget.language);
+      if(!mounted||profile==null)return;
+      selectProvider(profile.provider);
+      setState((){model.text=profile.model;if(profile.provider==AiProvider.local)endpoint.text=profile.endpoint;consent=false;});
+    },icon:const Icon(Icons.memory),label:Text(widget.language=='ru'?'Центр ИИ-моделей':widget.language=='uz'?'AI modellar markazi':'AI Model Center')),
     if(provider==AiProvider.offline)const Text('AI disabled. Study and exams remain available offline.'),
     if(provider!=AiProvider.offline)...[
       TextField(controller:model,enabled:!busy,decoration:const InputDecoration(labelText:'Exact model ID')),
