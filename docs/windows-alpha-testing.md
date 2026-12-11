@@ -52,3 +52,9 @@ Initial status: physical Windows checks not yet performed. CI success does not p
 9. Test RU/UZ/EN and theme switching. If a launch error occurs, record its exact message (including missing DLL names). Do not disable Windows protections to launch an unsigned Alpha.
 
 The portable artifact is not a signed installer; Windows 10/11 compatibility and 4/8 GB RAM targets require actual device tests before certification.
+
+## Hardware detection and package integrity
+- [ ] In AI Model Center, click Detect installed RAM on Windows. Compare with Task Manager installed memory. The result rounds down to a supported recommendation tier; manual override remains available.
+- [ ] Verify that detection failure does not block study or manual model selection. Detection is opt-in and makes no network requests.
+- [ ] Verify BUILD.txt identifies the build commit, TESTING.md is present and SHA256SUMS.txt lists the bundled files. Compare a sample file hash with PowerShell Get-FileHash -Algorithm SHA256.
+- [ ] Confirm the portable archive includes the executable, Flutter and Whisper DLLs, and Flutter assets. Hashes detect corruption; they do not replace a signed release.
