@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_engine.dart';
@@ -25,6 +26,34 @@ class ModelProfile {
 }
 
 enum ModelTask { study, summary, coding }
+
+class DeviceMemory {
+  static const tiers=[4,8,12,16,32,64];
+  static int tierForBytes(int bytes) {
+    if(bytes<=0)throw const FormatException('Invalid memory size');
+    final gib=bytes/(1024*1024*1024);
+    return tiers.where((tier)=>tier<=gib).fold<int>(4,(a,b)=>b);
+  }
+  static Future<int> detectWindowsBytes() async {
+    if(!Platform.isWindows)throw UnsupportedError('Windows only');
+    final root=Platform.environment['SystemRoot']??r'C:\Windows';
+    final exe=File('$root\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+    final process=await Process.start(exe.path,[
+      '-NoLogo','-NoProfile','-NonInteractive','-Command',
+      r'$ErrorActionPreference="Stop"; [long]((Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum)'
+    ],runInShell:false);
+    try{
+      final results=await Future.wait<Object>([
+        process.exitCode,
+        process.stdout.transform(utf8.decoder).join(),
+        process.stderr.drain<void>().then<Object>((_)=>''),
+      ]).timeout(const Duration(seconds:8));
+      final bytes=int.tryParse((results[1] as String).trim());
+      if(results[0]!=0||bytes==null||bytes<=0)throw const FormatException('RAM detection failed');
+      return bytes;
+    }finally{process.kill();}
+  }
+}
 
 class LocalModelRecommendation {
   final String model;
@@ -85,7 +114,22 @@ class _ProfileDialogState extends State<_ProfileDialog>{
   AiProvider provider=AiProvider.local;
   List<ModelProfile> profiles=[];
   bool busy=true,loaded=false;
-  int ramGb=8;
+  int ramGb=4;
+  bool detecting=false;
+  String? memoryStatus;
+  Future<void> detectMemory() async {
+    if(detecting)return;
+    setState(()=>detecting=true);
+    try{
+      final bytes=await DeviceMemory.detectWindowsBytes();
+      if(mounted)setState((){
+        ramGb=DeviceMemory.tierForBytes(bytes);
+        final installed=(bytes/(1024*1024*1024)).toStringAsFixed(1);
+        memoryStatus=t('Installed RAM: $installed GiB','Установлено RAM: $installed ГиБ','RAM: $installed GiB');
+      });
+    }catch(_){if(mounted)setState(()=>memoryStatus=t('Detection unavailable. Select RAM manually.','Не удалось определить RAM. Выберите вручную.','RAM aniqlanmadi. Qo‘lda tanlang.'));}
+    finally{if(mounted)setState(()=>detecting=false);}
+  }
   ModelTask task=ModelTask.study;
   String taskLabel(ModelTask value){
     switch(value){
@@ -124,8 +168,10 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       if(busy)const LinearProgressIndicator(),
       const SizedBox(height:12),
       Text(t('Recommended local models','Рекомендуемые локальные модели','Tavsiya etilgan mahalliy modellar'),style:Theme.of(context).textTheme.titleMedium),
-      Text(t('Select installed system RAM and a task. Estimates, not hardware detection or benchmarks. No automatic download.','Выберите объём RAM устройства и задачу. Это ориентиры, а не автоматическая проверка устройства. Автозагрузки нет.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Avtomatik yuklash yo‘q.')),
-      DropdownButton<int>(isExpanded:true,value:ramGb,items:[for(final size in [4,8,12,16,32,64])DropdownMenuItem(value:size,child:Text('$size GB RAM'))],onChanged:busy?null:(v){if(v!=null)setState(()=>ramGb=v);}),
+      Text(t('Select installed system RAM and a task. Estimates, not performance benchmarks. No automatic download.','Выберите объём RAM устройства и задачу. Это ориентиры, а не тест производительности. Автозагрузки нет.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Avtomatik yuklash yo‘q.')),
+      if(Platform.isWindows)OutlinedButton.icon(onPressed:busy||detecting?null:detectMemory,icon:const Icon(Icons.memory),label:Text(detecting?t('Detecting…','Определение…','Aniqlanmoqda…'):t('Detect installed RAM','Определить RAM устройства','RAM hajmini aniqlash'))),
+      if(memoryStatus!=null)Text(memoryStatus!),
+      DropdownButton<int>(isExpanded:true,value:ramGb,items:[for(final size in DeviceMemory.tiers)DropdownMenuItem(value:size,child:Text('$size GB RAM'))],onChanged:busy||detecting?null:(v){if(v!=null)setState(()=>ramGb=v);}),
       DropdownButton<ModelTask>(isExpanded:true,value:task,items:[for(final item in ModelTask.values)DropdownMenuItem(value:item,child:Text(taskLabel(item)))],onChanged:busy?null:(v){if(v!=null)setState(()=>task=v);}),
       if(ramGb<8)Text(t('Use offline study or optional cloud AI. Local AI is not recommended.','Используйте автономную учёбу или облачный ИИ. Локальный ИИ не рекомендуется.','Oflayn ta’lim yoki bulut AI dan foydalaning. Mahalliy AI tavsiya etilmaydi.')),
       for(final item in LocalModelRecommendation.forDevice(ramGb,task))
