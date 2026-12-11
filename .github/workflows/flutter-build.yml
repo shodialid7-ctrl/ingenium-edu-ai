@@ -98,12 +98,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           flutter build windows --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify bundled Whisper Windows runtime
+      - name: Verify Windows release bundle
         shell: pwsh
         run: |
           $release = 'build/windows/x64/runner/Release'
-          if (-not (Get-ChildItem $release -Filter '*.exe' -File)) { throw 'Windows executable missing' }
+          if (-not (Test-Path "$release/ingenium_edu_ai.exe" -PathType Leaf)) { throw 'Windows executable missing' }
+          if (-not (Test-Path "$release/flutter_windows.dll" -PathType Leaf)) { throw 'Flutter DLL missing' }
+          if (-not (Test-Path "$release/data/flutter_assets" -PathType Container)) { throw 'Flutter assets missing' }
           if (-not (Get-ChildItem $release -Filter 'flutter_whisper_plugin.dll' -File -Recurse)) { throw 'Whisper DLL missing' }
+      - name: Include tester guide and integrity manifest
+        shell: pwsh
+        run: |
+          $release = (Resolve-Path 'build/windows/x64/runner/Release').Path
+          Copy-Item '../docs/windows-alpha-testing.md' "$release/TESTING.md"
+          "Commit: ${{ github.sha }}" | Set-Content "$release/BUILD.txt" -Encoding utf8
+          Get-ChildItem $release -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($release, $_.FullName).Replace('\', '/')
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $relative"
+          } | Set-Content "$release/SHA256SUMS.txt" -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
           name: ingenium-windows-alpha
