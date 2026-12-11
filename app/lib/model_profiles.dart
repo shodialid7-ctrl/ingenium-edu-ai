@@ -24,6 +24,35 @@ class ModelProfile {
   }
 }
 
+enum ModelTask { study, summary, coding }
+
+class LocalModelRecommendation {
+  final String model;
+  final int ramGb;
+  final ModelTask task;
+  const LocalModelRecommendation(this.model,this.ramGb,this.task);
+  static const catalog=[
+    LocalModelRecommendation('qwen3:1.7b',8,ModelTask.study),
+    LocalModelRecommendation('gemma3:1b',8,ModelTask.summary),
+    LocalModelRecommendation('qwen2.5-coder:1.5b',8,ModelTask.coding),
+    LocalModelRecommendation('qwen3:4b',12,ModelTask.study),
+    LocalModelRecommendation('gemma3:4b',12,ModelTask.summary),
+    LocalModelRecommendation('qwen2.5-coder:3b',12,ModelTask.coding),
+    LocalModelRecommendation('qwen3:8b',16,ModelTask.study),
+    LocalModelRecommendation('qwen3:8b',16,ModelTask.summary),
+    LocalModelRecommendation('qwen2.5-coder:7b',16,ModelTask.coding),
+    LocalModelRecommendation('qwen3:14b',32,ModelTask.study),
+    LocalModelRecommendation('gemma3:12b',32,ModelTask.summary),
+    LocalModelRecommendation('qwen2.5-coder:14b',32,ModelTask.coding),
+    LocalModelRecommendation('qwen3:32b',64,ModelTask.study),
+    LocalModelRecommendation('qwen3:32b',64,ModelTask.summary),
+    LocalModelRecommendation('qwen2.5-coder:32b',64,ModelTask.coding),
+  ];
+  static List<LocalModelRecommendation> forDevice(int ram,ModelTask task)=>
+    catalog.where((m)=>m.ramGb<=ram&&m.task==task).toList().reversed.toList();
+  ModelProfile toProfile()=>ModelProfile(model,AiProvider.local,model,'http://127.0.0.1:11434/v1/chat/completions');
+}
+
 class ModelProfiles {
   static const storageKey='ai_model_profiles_v1';
   static Future<List<ModelProfile>> load() async {
@@ -56,6 +85,15 @@ class _ProfileDialogState extends State<_ProfileDialog>{
   AiProvider provider=AiProvider.local;
   List<ModelProfile> profiles=[];
   bool busy=true,loaded=false;
+  int ramGb=8;
+  ModelTask task=ModelTask.study;
+  String taskLabel(ModelTask value){
+    switch(value){
+      case ModelTask.study:return t('Study / general','Учёба / общие задачи','Ta’lim / umumiy vazifalar');
+      case ModelTask.summary:return t('Text summaries','Конспекты / тексты','Matn / konspekt');
+      case ModelTask.coding:return t('Programming','Программирование','Dasturlash');
+    }
+  }
   String? error;
   String t(String en,String ru,String uz)=>widget.language=='ru'?ru:widget.language=='uz'?uz:en;
   @override void initState(){super.initState();load();}
@@ -84,6 +122,23 @@ class _ProfileDialogState extends State<_ProfileDialog>{
     content:SizedBox(width:480,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text(t('Profiles are local. No credentials or prompts are stored here.','Профили локальные. Ключи и запросы здесь не сохраняются.','Profillar mahalliy. Kalitlar va so‘rovlar saqlanmaydi.')),
       if(busy)const LinearProgressIndicator(),
+      const SizedBox(height:12),
+      Text(t('Recommended local models','Рекомендуемые локальные модели','Tavsiya etilgan mahalliy modellar'),style:Theme.of(context).textTheme.titleMedium),
+      Text(t('Select installed system RAM and a task. Estimates, not hardware detection or benchmarks. No automatic download.','Выберите объём RAM устройства и задачу. Это ориентиры, а не автоматическая проверка устройства. Автозагрузки нет.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Avtomatik yuklash yo‘q.')),
+      DropdownButton<int>(isExpanded:true,value:ramGb,items:[for(final size in [4,8,12,16,32,64])DropdownMenuItem(value:size,child:Text('$size GB RAM'))],onChanged:busy?null:(v){if(v!=null)setState(()=>ramGb=v);}),
+      DropdownButton<ModelTask>(isExpanded:true,value:task,items:[for(final item in ModelTask.values)DropdownMenuItem(value:item,child:Text(taskLabel(item)))],onChanged:busy?null:(v){if(v!=null)setState(()=>task=v);}),
+      if(ramGb<8)Text(t('Use offline study or optional cloud AI. Local AI is not recommended.','Используйте автономную учёбу или облачный ИИ. Локальный ИИ не рекомендуется.','Oflayn ta’lim yoki bulut AI dan foydalaning. Mahalliy AI tavsiya etilmaydi.')),
+      for(final item in LocalModelRecommendation.forDevice(ramGb,task))
+        ListTile(
+          contentPadding:EdgeInsets.zero,
+          title:Text(item.model),
+          subtitle:SelectableText('ollama pull ${item.model}'),
+          trailing:Text('${item.ramGb}+ GB'),
+          onTap:busy?null:()=>Navigator.pop(context,item.toProfile()),
+        ),
+      Text(t('Install and start Ollama separately, then run the pull command. For LM Studio or llama.cpp, create a custom profile with the exact model ID. Use small context sizes on limited RAM.','Установите и запустите Ollama отдельно, затем выполните команду pull. Для LM Studio или llama.cpp создайте свой профиль с точным ID модели. При малом объёме RAM выбирайте короткий контекст.','Ollama ni alohida o‘rnating va ishga tushiring, so‘ng pull buyrug‘ini bajaring. LM Studio yoki llama.cpp uchun aniq model ID bilan profil yarating. RAM kam bo‘lsa qisqa kontekstdan foydalaning.')),
+      const Divider(),
+      Text(t('Your saved profiles','Ваши сохранённые профили','Saqlangan profillaringiz'),style:Theme.of(context).textTheme.titleMedium),
       for(final p in profiles)ListTile(title:Text(p.name),subtitle:Text('${p.provider.name} · ${p.model}'),onTap:busy?null:()=>Navigator.pop(context,p),trailing:IconButton(tooltip:t('Delete','Удалить','O‘chirish'),onPressed:busy?null:()=>change(profiles.where((x)=>!identical(x,p)).toList()),icon:const Icon(Icons.delete_outline))),
       const Divider(),
       TextField(controller:name,enabled:!busy&&loaded,maxLength:80,decoration:InputDecoration(labelText:t('Profile name','Название профиля','Profil nomi'))),
