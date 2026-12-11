@@ -9,7 +9,7 @@ dependencies:
     sdk: flutter
   shared_preferences: ^2.3.5
   flutter_secure_storage: ^10.3.1
-  file_picker: 10.3.11
+  file_picker: ^8.3.7
   pdfrx: ^2.13.1
   xml: ^6.5.0
   # Build the native runtime from the pinned upstream source (0.2.0).
