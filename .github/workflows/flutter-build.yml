@@ -2,10 +2,13 @@ name: Alpha build
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/flutter-build.yml']
+    paths: ['app/**', '.github/workflows/flutter-build.yml']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: alpha-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -25,12 +28,21 @@ jobs:
   android:
     needs: checks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
+    env:
+      FLUTTER_WHISPER_CPP_DIR: ${{ github.workspace }}/.ci/whisper_cpp
+      FLUTTER_WHISPER_GPU_BACKEND: CPU
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: d1be6fde11ac6e0407606b4e42fe72d34add8037
+          path: .ci/whisper_cpp
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -44,7 +56,12 @@ jobs:
           git diff --exit-code -- lib pubspec.yaml
           python3 tool/configure_android.py
           flutter pub get
-          flutter build apk --debug
+          flutter build apk --debug --target-platform android-arm64,android-x64
+      - name: Verify bundled Whisper Android runtime
+        run: |
+          unzip -l build/app/outputs/flutter-apk/app-debug.apk > apk-files.txt
+          grep -F 'lib/arm64-v8a/libflutter_whisper_plugin.so' apk-files.txt
+          grep -F 'lib/x86_64/libflutter_whisper_plugin.so' apk-files.txt
       - uses: actions/upload-artifact@v4
         with:
           name: ingenium-android-alpha-debug
@@ -52,13 +69,22 @@ jobs:
           if-no-files-found: error
   windows:
     needs: checks
-    runs-on: windows-latest
-    timeout-minutes: 45
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      FLUTTER_WHISPER_CPP_DIR: ${{ github.workspace }}/.ci/whisper_cpp
+      FLUTTER_WHISPER_GPU_BACKEND: CPU
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: d1be6fde11ac6e0407606b4e42fe72d34add8037
+          path: .ci/whisper_cpp
+          persist-credentials: false
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.2'
@@ -72,6 +98,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           flutter build windows --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify bundled Whisper Windows runtime
+        shell: pwsh
+        run: |
+          $release = 'build/windows/x64/runner/Release'
+          if (-not (Get-ChildItem $release -Filter '*.exe' -File)) { throw 'Windows executable missing' }
+          if (-not (Get-ChildItem $release -Filter 'flutter_whisper_plugin.dll' -File -Recurse)) { throw 'Whisper DLL missing' }
       - uses: actions/upload-artifact@v4
         with:
           name: ingenium-windows-alpha
