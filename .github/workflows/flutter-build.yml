@@ -85,6 +85,18 @@ jobs:
           ref: d1be6fde11ac6e0407606b4e42fe72d34add8037
           path: .ci/whisper_cpp
           persist-credentials: false
+      - name: Ensure unzip is available for Flutter setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $chocoBin = Join-Path $env:ChocolateyInstall 'bin'
+          $chocoBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Verify unzip in Git Bash
+        shell: bash
+        run: command -v unzip
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.2'
