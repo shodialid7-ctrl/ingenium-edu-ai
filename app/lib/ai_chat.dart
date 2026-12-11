@@ -13,6 +13,7 @@ class AiChat extends StatefulWidget {
 class _AiChatState extends State<AiChat> {
   final endpoint = TextEditingController(text:'http://127.0.0.1:11434/v1/chat/completions');
   final token = TextEditingController(), prompt = TextEditingController(), model = TextEditingController();
+  final instructions = TextEditingController();
   final messages = <String>[];
   AiProvider provider = AiProvider.offline;
   bool busy = false, consent = false, ready = false, vaultBusy = false;
@@ -63,17 +64,20 @@ class _AiChatState extends State<AiChat> {
       if(mounted)setState(()=>vaultBusy=false);
     }
   }
-  @override void dispose(){endpoint.dispose();token.dispose();prompt.dispose();model.dispose();super.dispose();}
+  @override void dispose(){endpoint.dispose();token.dispose();prompt.dispose();model.dispose();instructions.dispose();super.dispose();}
   Future<void> send() async {
     if(!ready||busy||vaultBusy||!consent||provider==AiProvider.offline)return;
     final message=prompt.text.trim();
     if(message.isEmpty||model.text.trim().isEmpty||(provider!=AiProvider.local&&token.text.trim().isEmpty)){
       setState(()=>error='Enter message, model and required key');return;
     }
+    final preferences=instructions.text.trim();
+    if(preferences.length>1500){setState(()=>error='Custom instructions exceed 1500 characters');return;}
+    final requestMessage=preferences.isEmpty?message:'User response preferences:\n$preferences\n\nUser question:\n$message';
     final selected=provider, selectedModel=model.text.trim(), key=token.text, url=endpoint.text.trim();
     setState((){busy=true;error=null;consent=false;});
     try{
-      final reply=await AiEngine.ask(provider:selected,model:selectedModel,message:message,
+      final reply=await AiEngine.ask(provider:selected,model:selectedModel,message:requestMessage,
           language:widget.language,consent:true,apiKey:key,localUrl:url);
       if(!mounted)return;
       setState((){messages.add('You: $message');messages.add('${selected.name}: $reply');prompt.clear();});
@@ -103,12 +107,16 @@ class _AiChatState extends State<AiChat> {
         TextButton(onPressed:busy||vaultBusy?null:()=>manageKey('delete'),child:const Text('Delete saved key')),
       ]),
       if(vaultStatus!=null) Text(vaultStatus!),
+      TextField(controller:instructions,enabled:!busy,maxLength:1500,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:InputDecoration(
+        labelText:widget.language=='ru'?'Мои инструкции для ИИ':widget.language=='uz'?'AI uchun ko‘rsatmalarim':'My AI instructions',
+        helperText:widget.language=='ru'?'Передаются вместе с запросом; не сохраняются.':widget.language=='uz'?'So‘rov bilan yuboriladi; saqlanmaydi.':'Sent with your message; not saved.',
+        hintText:widget.language=='ru'?'Например: объясняй как преподаватель, приводи примеры.':widget.language=='uz'?'Masalan: o‘qituvchi kabi tushuntir.':'For example: explain like a tutor, include examples.')),
       TextField(controller:prompt,enabled:!busy,maxLength:4000,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);}),
       OutlinedButton.icon(onPressed:busy||vaultBusy?null:()async{
         final text=await voiceInput(context,widget.language);
         if(mounted&&text!=null)setState((){prompt.text=text.length>4000?text.substring(0,4000):text;consent=false;});
       },icon:const Icon(Icons.mic),label:Text(widget.language=='ru'?'Голосовой ввод':widget.language=='uz'?'Ovozli kiritish':'Voice input')),
-      CheckboxListTile(value:consent,onChanged:busy||vaultBusy?null:(v)=>setState(()=>consent=v??false),title:Text(provider==AiProvider.local?'Send this message to your local engine.':'Send this message to ${provider.name}. Provider fees and data processing may apply.')),
+      CheckboxListTile(value:consent,onChanged:busy||vaultBusy?null:(v)=>setState(()=>consent=v??false),title:Text(provider==AiProvider.local?'Send this message and custom instructions to your local engine.':'Send this message and custom instructions to ${provider.name}. Provider fees and data processing may apply.')),
       FilledButton(onPressed:busy||vaultBusy||!consent||!ready?null:send,child:Text(busy?'Loading…':'Send')),
     ],
     if(error!=null)Text(error!),
