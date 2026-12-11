@@ -167,7 +167,7 @@ class _AiChatState extends State<AiChat> {
       ]),
       if(preferencesStatus!=null)Text(preferencesStatus!),
     ],
-      ]),
+      ],
     )),
     const SizedBox(height:16),
     Row(children:[
