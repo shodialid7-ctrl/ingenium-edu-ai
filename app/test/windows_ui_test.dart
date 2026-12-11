@@ -14,7 +14,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Learn without limits'), findsOneWidget);
     expect(find.byType(NavigationRail), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Review'));
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
     await tester.pumpAndSettle();
     expect(find.text('No cards due'), findsOneWidget);
     await tester.tap(find.byTooltip('Appearance'));
