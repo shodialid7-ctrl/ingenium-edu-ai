@@ -108,18 +108,45 @@ class _AiChatState extends State<AiChat> {
     }catch(_){if(mounted)setState(()=>error='Request or history save failed. Check model, connection and credentials.');}
     finally{if(mounted)setState(()=>busy=false);}
   }
-  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(20),children:[
+  String tr(String en,String ru,String uz)=>widget.language=='ru'?ru:widget.language=='uz'?uz:en;
+  Widget messageBubble(BuildContext context,String message){
+    final own=message.startsWith('You: ');
+    final t=Theme.of(context);
+    final separator=message.indexOf(': ');
+    final content=separator>=0?message.substring(separator+2):message;
+    return Align(alignment:own?Alignment.centerRight:Alignment.centerLeft,child:ConstrainedBox(
+      constraints:const BoxConstraints(maxWidth:760),
+      child:Card(elevation:0,color:own?t.colorScheme.primaryContainer:t.colorScheme.surfaceContainer,child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+        Text(own?tr('You','Вы','Siz'):separator>=0?message.substring(0,separator):'AI',style:t.textTheme.labelLarge?.copyWith(color:own?t.colorScheme.onPrimaryContainer:t.colorScheme.primary)),
+        const SizedBox(height:6),
+        SelectableText(content,style:TextStyle(color:own?t.colorScheme.onPrimaryContainer:t.colorScheme.onSurface)),
+      ]))),
+    ));
+  }
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(24),children:[
+    Text(tr('AI assistant','ИИ-помощник','AI yordamchi'),style:Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w700)),
+    const SizedBox(height:6),
+    Text(tr('Learn, ask and explore at your own pace.','Учись, задавай вопросы и разбирай темы в своём темпе.','O‘z sur’atingizda o‘rganing va savol bering.')),
+    const SizedBox(height:16),
     if(!ready)const LinearProgressIndicator(),
-    DropdownButton<AiProvider>(value:provider,items:AiProvider.values.map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:busy||vaultBusy?null:selectProvider),
+    Card(elevation:0,child:ExpansionTile(
+      initiallyExpanded:provider==AiProvider.offline,
+      leading:const Icon(Icons.tune),
+      title:Text(tr('AI configuration','Настройки ИИ','AI sozlamalari')),
+      subtitle:Text(provider.name),
+      childrenPadding:const EdgeInsets.all(16),
+      expandedCrossAxisAlignment:CrossAxisAlignment.stretch,
+      children:[
+    DropdownButton<AiProvider>(isExpanded:true,value:provider,items:AiProvider.values.map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:busy||vaultBusy?null:selectProvider),
     OutlinedButton.icon(onPressed:busy||vaultBusy?null:()async{
       final profile=await selectModelProfile(context,widget.language);
       if(!mounted||profile==null)return;
       selectProvider(profile.provider);
       setState((){model.text=profile.model;if(profile.provider==AiProvider.local)endpoint.text=profile.endpoint;consent=false;});
     },icon:const Icon(Icons.memory),label:Text(widget.language=='ru'?'Центр ИИ-моделей':widget.language=='uz'?'AI modellar markazi':'AI Model Center')),
-    if(provider==AiProvider.offline)const Text('AI disabled. Study and exams remain available offline.'),
+    if(provider==AiProvider.offline)Text(tr('AI disabled. Study and exams remain available offline.','ИИ отключён. Учёба и экзамены доступны офлайн.','AI o‘chirilgan. Ta’lim va imtihonlar oflayn ishlaydi.')),
     if(provider!=AiProvider.offline)...[
-      TextField(controller:model,enabled:!busy,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:const InputDecoration(labelText:'Exact model ID')),
+      TextField(controller:model,enabled:!busy,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:const InputDecoration(labelText:'Model ID')),
       if(provider==AiProvider.local)
         TextField(controller:endpoint,enabled:!busy,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:const InputDecoration(labelText:'Loopback endpoint'))
       else
@@ -139,18 +166,34 @@ class _AiChatState extends State<AiChat> {
         TextButton(onPressed:ready&&!busy&&!preferencesBusy?()=>saveInstructions(true):null,child:Text(widget.language=='ru'?'Удалить инструкции':widget.language=='uz'?'Ko‘rsatmalarni o‘chirish':'Delete instructions')),
       ]),
       if(preferencesStatus!=null)Text(preferencesStatus!),
-      TextField(controller:prompt,enabled:!busy,maxLength:4000,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);}),
+    ],
+      ]),
+    )),
+    const SizedBox(height:16),
+    Row(children:[
+      Expanded(child:Text(tr('Conversation','Переписка','Suhbat'),style:Theme.of(context).textTheme.titleLarge)),
+      TextButton.icon(onPressed:busy||!ready||messages.isEmpty?null:clearHistory,icon:const Icon(Icons.delete_outline),label:Text(tr('Clear','Очистить','Tozalash'))),
+    ]),
+    Text(tr('History is stored locally without encryption. Avoid sensitive information.','История хранится локально без шифрования. Не вводите конфиденциальные данные.','Tarix mahalliy shifrlanmagan holda saqlanadi. Maxfiy ma’lumot kiritmang.'),style:Theme.of(context).textTheme.bodySmall),
+    const SizedBox(height:8),
+    if(messages.isEmpty)Card(elevation:0,child:Padding(padding:const EdgeInsets.all(24),child:Column(children:[
+      const Icon(Icons.chat_bubble_outline,size:32),
+      const SizedBox(height:8),
+      Text(tr('No messages yet','Пока нет сообщений','Hozircha xabarlar yo‘q')),
+      Text(tr('Choose a model and ask your first question.','Выберите модель и задайте первый вопрос.','Modelni tanlang va birinchi savolni bering.')),
+    ]))),
+    for(final message in messages)messageBubble(context,message),
+    if(messages.isNotEmpty)SpeakText(text:messages.last,language:widget.language),
+    const SizedBox(height:12),
+    if(provider!=AiProvider.offline)...[
+      TextField(controller:prompt,enabled:!busy,maxLength:4000,maxLines:3,decoration:InputDecoration(hintText:tr('Ask a question…','Задайте вопрос…','Savol bering…')),onChanged:(_){if(consent)setState(()=>consent=false);}),
       OutlinedButton.icon(onPressed:busy||vaultBusy?null:()async{
         final text=await voiceInput(context,widget.language);
         if(mounted&&text!=null)setState((){prompt.text=text.length>4000?text.substring(0,4000):text;consent=false;});
       },icon:const Icon(Icons.mic),label:Text(widget.language=='ru'?'Голосовой ввод':widget.language=='uz'?'Ovozli kiritish':'Voice input')),
       CheckboxListTile(value:consent,onChanged:busy||vaultBusy?null:(v)=>setState(()=>consent=v??false),title:Text(provider==AiProvider.local?'Send this message and custom instructions to your local engine.':'Send this message and custom instructions to ${provider.name}. Provider fees and data processing may apply.')),
-      FilledButton(onPressed:busy||vaultBusy||!consent||!ready?null:send,child:Text(busy?'Loading…':'Send')),
+      FilledButton(onPressed:busy||vaultBusy||!consent||!ready?null:send,child:Text(busy?tr('Loading…','Загрузка…','Yuklanmoqda…'):tr('Send','Отправить','Yuborish'))),
     ],
-    if(error!=null)Text(error!),
-    TextButton(onPressed:busy||!ready?null:clearHistory,child:const Text('Clear local history')),
-    const Text('History is stored locally without encryption. Avoid sensitive information.'),
-    if(messages.isNotEmpty)SpeakText(text:messages.last,language:widget.language),
-    for(final message in messages)Card(child:Padding(padding:const EdgeInsets.all(12),child:SelectableText(message))),
+    if(error!=null)Padding(padding:const EdgeInsets.all(12),child:Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
   ]);
 }
