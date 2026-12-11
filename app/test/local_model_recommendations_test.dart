@@ -3,6 +3,23 @@ import 'package:ingenium_edu_ai/model_profiles.dart';
 import 'package:ingenium_edu_ai/ai_engine.dart';
 
 void main() {
+  test('free RAM and NVIDIA VRAM are optional and validated', () {
+    const gib=1024*1024*1024;
+    final hardware=WindowsHardware.fromJson({
+      'ram':8*gib,'cpu':'CPU','gpus':['GPU'],'freeRam':4*gib,
+      'nvidiaMemory':['NVIDIA GeForce RTX 2050, 4096','GPU, N/A','GPU, 0']
+    });
+    expect(hardware.freeRamBytes,4*gib);
+    expect(hardware.nvidiaMemory,['NVIDIA GeForce RTX 2050, 4096']);
+    expect(WindowsHardware.fromJson({'ram':8*gib,'cpu':'','gpus':[],'freeRam':9*gib}).freeRamBytes,isNull);
+  });
+  test('free memory advice preserves a conservative budget', () {
+    const gib=1024*1024*1024;
+    expect(LocalModelRecommendation.hasFreeMemory(8,3*gib-1),isFalse);
+    expect(LocalModelRecommendation.hasFreeMemory(8,3*gib),isTrue);
+    expect(LocalModelRecommendation.hasFreeMemory(16,4*gib),isFalse);
+    expect(LocalModelRecommendation.hasFreeMemory(16,null),isTrue);
+  });
   test('Windows hardware parser accepts multiple adapters and preserves RAM', () {
     final hardware = WindowsHardware.fromJson({
       'ram': 8 * 1024 * 1024 * 1024,
