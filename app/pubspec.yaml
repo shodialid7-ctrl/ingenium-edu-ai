@@ -12,7 +12,11 @@ dependencies:
   file_picker: ^8.3.7
   pdfrx: ^2.13.1
   xml: ^6.5.0
-  flutter_whisper_ggml: 0.2.0
+  # Build the native runtime from the pinned upstream source (0.2.0).
+  flutter_whisper_ggml:
+    git:
+      url: https://github.com/klsruan/flutter_whisper_ggml.git
+      ref: 1973d1b06c692c2dc8a715c198923ab1a56379d5
   flutter_tts: ^4.2.5
   record: ^6.1.2
 dev_dependencies:
