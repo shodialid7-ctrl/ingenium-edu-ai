@@ -38,17 +38,35 @@ class _DocumentViewState extends State<DocumentView>{
   }
   @override Widget build(BuildContext context){
     final matches=query.trim().isEmpty?contents:contents.split('\n').where((line)=>line.toLowerCase().contains(query.trim().toLowerCase())).join('\n');
-    return ListView(padding:const EdgeInsets.all(20),children:[
-      Text(t('Offline documents','Локальные документы','Mahalliy hujjatlar'),style:Theme.of(context).textTheme.headlineSmall),
-      const Text('PDF · DOCX · TXT · 5 MB'),
-      Text(t('Files are processed on this device. No AI request is made.','Файлы обрабатываются на устройстве. Запросы к ИИ не отправляются.','Fayllar qurilmada qayta ishlanadi. AI so‘rovi yuborilmaydi.')),
-      FilledButton(onPressed:busy?null:open,child:Text(t('Open document','Открыть документ','Hujjatni ochish'))),
-      if(busy)const LinearProgressIndicator(),
-      if(error!=null)Text(error!),
+    final theme=Theme.of(context);
+    return ListView(padding:const EdgeInsets.all(24),children:[
+      Text(t('Offline documents','Локальные документы','Mahalliy hujjatlar'),style:theme.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w700)),
+      const SizedBox(height:6),
+      Text(t('Read and search your study materials.','Читайте и ищите информацию в учебных материалах.','O‘quv materiallarini o‘qing va qidiring.')),
+      const SizedBox(height:20),
+      Card(child:Padding(padding:const EdgeInsets.all(24),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Icon(Icons.folder_open_outlined,size:40,color:theme.colorScheme.primary),
+        const SizedBox(height:12),
+        Text('PDF · DOCX · TXT · 5 MB',style:theme.textTheme.titleLarge),
+        const SizedBox(height:8),
+        Text(t('Files are processed on this device. No AI request is made.','Файлы обрабатываются на устройстве. Запросы к ИИ не отправляются.','Fayllar qurilmada qayta ishlanadi. AI so‘rovi yuborilmaydi.')),
+        const SizedBox(height:16),
+        FilledButton.icon(onPressed:busy?null:open,icon:const Icon(Icons.upload_file),label:Text(t('Open document','Открыть документ','Hujjatni ochish'))),
+        if(busy)...[const SizedBox(height:12),const LinearProgressIndicator()],
+        if(error!=null)Padding(padding:const EdgeInsets.only(top:12),child:Text(error!,style:TextStyle(color:theme.colorScheme.error))),
+      ]))),
       if(contents.isNotEmpty)...[
-        TextField(key:ValueKey(contents),onChanged:(v)=>setState(()=>query=v),decoration:InputDecoration(labelText:t('Find text','Поиск текста','Matn qidirish'))),
-        TextButton(onPressed:busy?null:()=>setState((){contents='';query='';error=null;}),child:Text(t('Close document','Закрыть документ','Hujjatni yopish'))),
-        SelectableText(matches.isEmpty?t('No matches','Совпадений нет','Natija yo‘q'):matches),
+        const SizedBox(height:16),
+        Card(child:Padding(padding:const EdgeInsets.all(20),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Row(children:[
+            Expanded(child:Text(t('Document text','Текст документа','Hujjat matni'),style:theme.textTheme.titleLarge)),
+            IconButton(tooltip:t('Close document','Закрыть документ','Hujjatni yopish'),onPressed:busy?null:()=>setState((){contents='';query='';error=null;}),icon:const Icon(Icons.close)),
+          ]),
+          const SizedBox(height:12),
+          TextField(key:ValueKey(contents),onChanged:(v)=>setState(()=>query=v),decoration:InputDecoration(prefixIcon:const Icon(Icons.search),labelText:t('Find text','Поиск текста','Matn qidirish'))),
+          const SizedBox(height:16),
+          SelectableText(matches.isEmpty?t('No matches','Совпадений нет','Natija yo‘q'):matches,style:theme.textTheme.bodyLarge?.copyWith(height:1.6)),
+        ]))),
       ],
     ]);
   }

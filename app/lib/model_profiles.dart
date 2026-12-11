@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai_engine.dart';
+import 'local_model_manager.dart';
 
 class ModelProfile {
   final String name,model,endpoint;
@@ -143,6 +144,51 @@ class _ProfileDialogState extends State<_ProfileDialog>{
   bool detecting=false;
   String? memoryStatus;
   WindowsHardware? hardware;
+  List<String>? installedModels;
+  LocalModelManager? localManager;
+  PullProgress? downloadProgress;
+  String? localStatus;
+  bool downloading=false, checkingLocal=false;
+  Future<void> refreshModels() async {
+    if(downloading||checkingLocal)return;
+    final manager=LocalModelManager();
+    localManager=manager;
+    setState(()=>checkingLocal=true);
+    try {
+      final models=await manager.installed();
+      if(mounted)setState((){installedModels=models;localStatus=t('Ollama connected','Ollama подключена','Ollama ulandi');});
+    } catch(_) {
+      if(mounted)setState((){installedModels=null;localStatus=t('Start Ollama and retry.','Запустите Ollama и повторите проверку.','Ollama ni ishga tushiring va qayta tekshiring.');});
+    } finally {
+      manager.close();
+      if(identical(localManager,manager))localManager=null;
+      if(mounted)setState(()=>checkingLocal=false);
+    }
+  }
+  Future<void> downloadModel(LocalModelRecommendation item) async {
+    if(downloading||checkingLocal||busy)return;
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:Text(t('Download model?','Загрузить модель?','Model yuklansinmi?')),
+      content:Text('${item.model}\n'+t('Ollama will use the internet and may download several GB. Free disk space is required.','Ollama воспользуется интернетом. Загрузка может занять несколько ГБ диска.','Ollama internetdan foydalanadi. Bir necha GB bo‘sh joy talab qilinishi mumkin.')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:Text(t('Cancel','Отмена','Bekor qilish'))),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:Text(t('Download','Загрузить','Yuklash')))]));
+    if(ok!=true||!mounted||downloading||checkingLocal)return;
+    final manager=LocalModelManager();
+    localManager=manager;
+    setState((){downloading=true;downloadProgress=null;localStatus=null;});
+    try{
+      await for(final progress in manager.pull(item.model,consent:true)){
+        if(mounted)setState(()=>downloadProgress=progress);
+      }
+      if(mounted)setState(()=>localStatus=t('Download complete','Загрузка завершена','Yuklash tugadi'));
+    }catch(_){
+      if(mounted)setState(()=>localStatus=t('Download interrupted. Check Ollama and disk space.','Загрузка прервана. Проверьте Ollama и свободное место.','Yuklash uzildi. Ollama va bo‘sh joyni tekshiring.'));
+    }finally{
+      manager.close();
+      if(identical(localManager,manager))localManager=null;
+      if(mounted)setState(()=>downloading=false);
+    }
+    if(mounted){final result=localStatus;await refreshModels();if(mounted&&result!=null)setState(()=>localStatus=result);}
+  }
   Future<void> detectMemory() async {
     if(detecting)return;
     setState(()=>detecting=true);
@@ -188,15 +234,15 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       change([...profiles,item]);
     }catch(_){setState(()=>error=t('Check fields and choose a unique name','Проверьте поля и уникальность имени','Maydonlar va noyob nomni tekshiring'));}
   }
-  @override void dispose(){name.dispose();model.dispose();endpoint.dispose();super.dispose();}
-  @override Widget build(BuildContext context)=>PopScope(canPop:!busy,child:AlertDialog(
+  @override void dispose(){localManager?.close();name.dispose();model.dispose();endpoint.dispose();super.dispose();}
+  @override Widget build(BuildContext context)=>PopScope(canPop:!busy&&!downloading&&!checkingLocal,child:AlertDialog(
     title:Text(t('AI Model Center','Центр ИИ-моделей','AI modellar markazi')),
     content:SizedBox(width:480,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Text(t('Profiles are local. No credentials or prompts are stored here.','Профили локальные. Ключи и запросы здесь не сохраняются.','Profillar mahalliy. Kalitlar va so‘rovlar saqlanmaydi.')),
       if(busy)const LinearProgressIndicator(),
       const SizedBox(height:12),
       Text(t('Recommended local models','Рекомендуемые локальные модели','Tavsiya etilgan mahalliy modellar'),style:Theme.of(context).textTheme.titleMedium),
-      Text(t('Select installed system RAM and a task. Estimates, not performance benchmarks. No automatic download.','Выберите объём RAM устройства и задачу. Это ориентиры, а не тест производительности. Автозагрузки нет.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Avtomatik yuklash yo‘q.')),
+      Text(t('Select installed system RAM and a task. Estimates, not performance benchmarks. Downloads require confirmation.','Выберите объём RAM устройства и задачу. Это ориентиры, а не тест производительности. Загрузка только с подтверждением.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Yuklash tasdiqlashni talab qiladi.')),
       if(Platform.isWindows)OutlinedButton.icon(onPressed:busy||detecting?null:detectMemory,icon:const Icon(Icons.memory),label:Text(detecting?t('Detecting…','Определение…','Aniqlanmoqda…'):t('Detect hardware','Определить оборудование','Qurilmani aniqlash'))),
       if(memoryStatus!=null)Text(memoryStatus!),
       if(hardware!=null)...[
@@ -209,6 +255,21 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       DropdownButton<int>(isExpanded:true,value:ramGb,items:[for(final size in DeviceMemory.tiers)DropdownMenuItem(value:size,child:Text('$size GB RAM'))],onChanged:busy||detecting?null:(v){if(v!=null)setState(()=>ramGb=v);}),
       DropdownButton<ModelTask>(isExpanded:true,value:task,items:[for(final item in ModelTask.values)DropdownMenuItem(value:item,child:Text(taskLabel(item)))],onChanged:busy?null:(v){if(v!=null)setState(()=>task=v);}),
       if(ramGb<8)Text(t('Use offline study or optional cloud AI. Local AI is not recommended.','Используйте автономную учёбу или облачный ИИ. Локальный ИИ не рекомендуется.','Oflayn ta’lim yoki bulut AI dan foydalaning. Mahalliy AI tavsiya etilmaydi.')),
+      if(Platform.isWindows)...[
+        OutlinedButton.icon(onPressed:busy||downloading||checkingLocal?null:refreshModels,icon:const Icon(Icons.sync),label:Text(t('Check installed models','Проверить установленные модели','O‘rnatilgan modellarni tekshirish'))),
+        if(checkingLocal)const LinearProgressIndicator(),
+        if(localStatus!=null)Text(localStatus!),
+        if(installedModels!=null)...[
+          Text(t('Installed in Ollama','Установлено в Ollama','Ollama da o‘rnatilgan')),
+          for(final id in installedModels!)ListTile(title:Text(id),leading:const Icon(Icons.check_circle_outline),onTap:busy||downloading||checkingLocal?null:()=>Navigator.pop(context,ModelProfile(id,AiProvider.local,id,'http://127.0.0.1:11434/v1/chat/completions'))),
+        ],
+        if(downloading)...[
+          Text(downloadProgress?.status??t('Starting…','Подготовка…','Boshlanmoqda…')),
+          LinearProgressIndicator(value:downloadProgress?.fraction),
+          Text(t('Progress is for the current layer.','Прогресс текущего слоя модели.','Joriy qatlam yuklanishi.')),
+          OutlinedButton(onPressed:()=>localManager?.close(),child:Text(t('Disconnect download','Прервать соединение','Ulanishni uzish'))),
+        ],
+      ],
       for(final item in LocalModelRecommendation.forDevice(ramGb,task))
         ListTile(
           contentPadding:EdgeInsets.zero,
@@ -218,13 +279,13 @@ class _ProfileDialogState extends State<_ProfileDialog>{
             if(!LocalModelRecommendation.hasFreeMemory(item.ramGb,hardware?.freeRamBytes))
               Text(t('Low free RAM: close other apps or choose a smaller model.','Мало свободной RAM: закройте другие приложения или выберите меньшую модель.','Bo‘sh RAM kam: boshqa ilovalarni yoping yoki kichik modelni tanlang.'),style:TextStyle(color:Theme.of(context).colorScheme.error)),
           ]),
-          trailing:Text('${item.ramGb}+ GB'),
-          onTap:busy?null:()=>Navigator.pop(context,item.toProfile()),
+          trailing:Platform.isWindows&&!(installedModels?.contains(item.model)??false)?IconButton(tooltip:t('Download model','Загрузить модель','Modelni yuklash'),onPressed:busy||downloading||checkingLocal?null:()=>downloadModel(item),icon:const Icon(Icons.download)):Text('${item.ramGb}+ GB'),
+          onTap:busy||downloading||checkingLocal?null:()=>Navigator.pop(context,item.toProfile()),
         ),
-      Text(t('Install and start Ollama separately, then run the pull command. For LM Studio or llama.cpp, create a custom profile with the exact model ID. Use small context sizes on limited RAM.','Установите и запустите Ollama отдельно, затем выполните команду pull. Для LM Studio или llama.cpp создайте свой профиль с точным ID модели. При малом объёме RAM выбирайте короткий контекст.','Ollama ni alohida o‘rnating va ishga tushiring, so‘ng pull buyrug‘ini bajaring. LM Studio yoki llama.cpp uchun aniq model ID bilan profil yarating. RAM kam bo‘lsa qisqa kontekstdan foydalaning.')),
+      Text(t('Install and start Ollama separately, then use the download button on Windows or run the pull command. For LM Studio or llama.cpp, create a custom profile with the exact model ID. Use small context sizes on limited RAM.','Установите и запустите Ollama отдельно, затем нажмите загрузку в Windows или выполните команду pull. Для LM Studio или llama.cpp создайте свой профиль с точным ID модели. При малом объёме RAM выбирайте короткий контекст.','Ollama ni alohida o‘rnating va ishga tushiring, so‘ng Windows da yuklash tugmasini yoki pull buyrug‘ini ishlating. LM Studio yoki llama.cpp uchun aniq model ID bilan profil yarating. RAM kam bo‘lsa qisqa kontekstdan foydalaning.')),
       const Divider(),
       Text(t('Your saved profiles','Ваши сохранённые профили','Saqlangan profillaringiz'),style:Theme.of(context).textTheme.titleMedium),
-      for(final p in profiles)ListTile(title:Text(p.name),subtitle:Text('${p.provider.name} · ${p.model}'),onTap:busy?null:()=>Navigator.pop(context,p),trailing:IconButton(tooltip:t('Delete','Удалить','O‘chirish'),onPressed:busy?null:()=>change(profiles.where((x)=>!identical(x,p)).toList()),icon:const Icon(Icons.delete_outline))),
+      for(final p in profiles)ListTile(title:Text(p.name),subtitle:Text('${p.provider.name} · ${p.model}'),onTap:busy||downloading||checkingLocal?null:()=>Navigator.pop(context,p),trailing:IconButton(tooltip:t('Delete','Удалить','O‘chirish'),onPressed:busy?null:()=>change(profiles.where((x)=>!identical(x,p)).toList()),icon:const Icon(Icons.delete_outline))),
       const Divider(),
       TextField(controller:name,enabled:!busy&&loaded,maxLength:80,decoration:InputDecoration(labelText:t('Profile name','Название профиля','Profil nomi'))),
       DropdownButton<AiProvider>(value:provider,items:AiProvider.values.where((p)=>p!=AiProvider.offline).map((p)=>DropdownMenuItem(value:p,child:Text(p.name))).toList(),onChanged:busy||!loaded?null:(p){if(p!=null)setState(()=>provider=p);}),
@@ -239,6 +300,6 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       FilledButton(onPressed:busy||!loaded||profiles.length>=50?null:add,child:Text(t('Save profile','Сохранить профиль','Profilni saqlash'))),
       if(error!=null)Text(error!),
     ]))),
-    actions:[TextButton(onPressed:busy?null:()=>Navigator.pop(context),child:Text(t('Close','Закрыть','Yopish')))],
+    actions:[TextButton(onPressed:busy||downloading||checkingLocal?null:()=>Navigator.pop(context),child:Text(t('Close','Закрыть','Yopish')))],
   ));
 }

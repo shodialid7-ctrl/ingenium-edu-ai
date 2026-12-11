@@ -1,7 +1,7 @@
 name: Alpha build
 on:
   push:
-    branches: [main]
+    branches: [main, ui/windows-polish]
     paths: ['app/**', '.github/workflows/flutter-build.yml']
   workflow_dispatch:
     inputs:
@@ -31,7 +31,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
   android:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_android }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_android) || (github.event_name == 'push' && github.ref == 'refs/heads/ui/windows-polish') }}
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -75,6 +75,8 @@ jobs:
           if-no-files-found: error
   windows:
     needs: checks
+    permissions:
+      contents: write
     runs-on: windows-2022
     timeout-minutes: 90
     env:
@@ -114,6 +116,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           flutter pub get
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tool/windows_icon.ps1
           flutter build windows --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify Windows release bundle
@@ -124,6 +127,15 @@ jobs:
           if (-not (Test-Path "$release/flutter_windows.dll" -PathType Leaf)) { throw 'Flutter DLL missing' }
           if (-not (Test-Path "$release/data/flutter_assets" -PathType Container)) { throw 'Flutter assets missing' }
           if (-not (Get-ChildItem $release -Filter 'flutter_whisper_plugin.dll' -File -Recurse)) { throw 'Whisper DLL missing' }
+      - name: Bundle Visual C++ runtime
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio C++ tools missing' }
+          $crt = Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT" -Directory | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $crt) { throw 'Redistributable CRT missing' }
+          Copy-Item "$($crt.FullName)/*.dll" 'build/windows/x64/runner/Release/' -Force
       - name: Include tester guide and integrity manifest
         shell: pwsh
         run: |
@@ -135,8 +147,42 @@ jobs:
             $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $relative"
           } | Set-Content "$release/SHA256SUMS.txt" -Encoding utf8
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ingenium-windows-alpha
-          path: app/build/windows/x64/runner/Release/
-          if-no-files-found: error
+      - name: Build Windows setup executable
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $compiler = Get-ChildItem "$([Environment]::GetFolderPath('ProgramFilesX86'))/Inno Setup*/ISCC.exe" -File | Select-Object -First 1
+          if (-not $compiler) { throw 'Inno Setup compiler missing' }
+          $version = ((Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$').Matches[0].Groups[1].Value -split '\+')[0].Trim()
+          & $compiler.FullName "/DAppVersion=$version" 'installer/windows.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path 'build/installer/INGENIUM-EDU-AI-Setup.exe' -PathType Leaf)) { throw 'Setup executable missing' }
+      - name: Smoke test installer and desktop shortcut
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'build/installer/INGENIUM-EDU-AI-Setup.exe').Path
+          $dir = Join-Path $env:RUNNER_TEMP 'ingenium-install-test'
+          $process = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=desktopicon',('/DIR="'+$dir+'"')) -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+          $shell = New-Object -ComObject WScript.Shell
+          $desktop = Join-Path ($shell.SpecialFolders.Item('Desktop')) 'INGENIUM EDU AI.lnk'
+          if (-not (Test-Path $desktop)) { throw 'Desktop shortcut missing' }
+          $link = $shell.CreateShortcut($desktop)
+          $expected = Join-Path $dir 'ingenium_edu_ai.exe'
+          if ($link.TargetPath -ne $expected -or -not (Test-Path $expected)) { throw 'Shortcut target incorrect' }
+          if (-not (Test-Path "$dir/flutter_windows.dll") -or -not (Test-Path "$dir/data/flutter_assets")) { throw 'Installed runtime missing' }
+          $uninstall = Start-Process -FilePath "$dir/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $desktop)) { throw 'Uninstall verification failed' }
+      - name: Publish direct EXE download (tested Windows preview)
+        if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ui/windows-polish' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $setup = (Resolve-Path 'build/installer/INGENIUM-EDU-AI-Setup.exe').Path
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          $tag = "windows-preview-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $notes = "Download INGENIUM-EDU-AI-Setup.exe directly; no ZIP extraction required. Windows x64. Installer smoke test passed. Unsigned preview build. SHA256: $hash"
+          gh release create $tag $setup --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --prerelease --title "INGENIUM EDU AI - Windows preview $env:GITHUB_RUN_NUMBER" --notes $notes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
