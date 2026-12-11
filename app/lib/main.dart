@@ -87,18 +87,66 @@ class _StudyHomeState extends State<StudyHome>{
  int page=1; bool revealed=false; ExamSession? exam;
  @override void dispose(){subject.dispose();source.dispose();answer.dispose();super.dispose();}
  void import(BuildContext ctx){if(!cardsLoaded)return;try{final incoming=importCards(source.text,subject.text);if(cards.length+incoming.length>StudyBackup.maxCards)throw const FormatException('Card limit');setState(()=>cards.addAll(incoming));source.clear();save();}catch(e){ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text(e.toString())));}}
- @override Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff5269d9),brightness:dark?Brightness.dark:Brightness.light),useMaterial3:true,inputDecorationTheme:const InputDecorationTheme(border:OutlineInputBorder())),home:Builder(builder:buildPage));
- Widget metric(String label,String value)=>Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text(value,style:const TextStyle(fontSize:28,fontWeight:FontWeight.bold)),Text(label)]);
+ @override Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,theme:appTheme(),home:Builder(builder:buildPage));
+ ThemeData appTheme(){
+   final scheme=ColorScheme.fromSeed(seedColor:const Color(0xff5269d9),brightness:dark?Brightness.dark:Brightness.light);
+   return ThemeData(colorScheme:scheme,useMaterial3:true,
+     scaffoldBackgroundColor:scheme.surface,
+     appBarTheme:AppBarTheme(backgroundColor:scheme.surface,foregroundColor:scheme.onSurface,elevation:0,scrolledUnderElevation:0),
+     inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:scheme.surfaceContainerLow,border:OutlineInputBorder(borderRadius:BorderRadius.circular(12)),contentPadding:const EdgeInsets.all(16)),
+     filledButtonTheme:FilledButtonThemeData(style:FilledButton.styleFrom(minimumSize:const Size(48,44),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)))),
+     outlinedButtonTheme:OutlinedButtonThemeData(style:OutlinedButton.styleFrom(minimumSize:const Size(48,44),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)))),
+   );
+ }
+ Widget metric(BuildContext context,IconData icon,String label,String value){
+   final theme=Theme.of(context);
+   return Card(elevation:0,color:theme.colorScheme.surfaceContainer,child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+     Icon(icon,color:theme.colorScheme.primary),const SizedBox(height:12),
+     Text(value,style:theme.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w700)),
+     Text(label,style:theme.textTheme.bodyMedium),
+   ])));
+ }
+ Widget studyOverview(BuildContext context,int due){
+   final t=Theme.of(context);
+   final attempts=cards.fold<int>(0,(a,c)=>a+c.attempts);
+   final accuracy=attempts==0?'—':'${(100*cards.fold<int>(0,(a,c)=>a+c.correct)/attempts).round()}%';
+   return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+     Card(elevation:0,color:t.colorScheme.primaryContainer,child:Padding(padding:const EdgeInsets.all(24),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+       Text(bt('YOUR LEARNING SPACE','ТВОЁ ПРОСТРАНСТВО ДЛЯ УЧЁБЫ','SIZNING TA’LIM MAKONINGIZ'),style:t.textTheme.labelMedium?.copyWith(letterSpacing:1.5,color:t.colorScheme.onPrimaryContainer)),
+       const SizedBox(height:8),
+       Text(bt('Learn without limits','Учись без границ','Chegarasiz o‘rgan'),style:t.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w700,color:t.colorScheme.onPrimaryContainer)),
+       const SizedBox(height:8),
+       Text(bt('Build knowledge one session at a time.','Развивай знания шаг за шагом.','Bilimingizni bosqichma-bosqich oshiring.'),style:TextStyle(color:t.colorScheme.onPrimaryContainer)),
+       const SizedBox(height:20),
+       Wrap(spacing:12,runSpacing:8,children:[
+         FilledButton.icon(onPressed:()=>setState(()=>page=2),icon:const Icon(Icons.play_arrow_rounded),label:Text(tr('Review'))),
+         OutlinedButton.icon(onPressed:()=>setState(()=>page=0),icon:const Icon(Icons.auto_awesome),label:Text(bt('AI assistant','ИИ-помощник','AI yordamchi'))),
+       ]),
+     ]))),
+     const SizedBox(height:12),
+     LayoutBuilder(builder:(ctx,b){
+       final items=[
+         metric(context,Icons.style_outlined,bt('Cards','Карточки','Kartochkalar'),cards.length.toString()),
+         metric(context,Icons.schedule_outlined,bt('Due today','К повторению','Takrorlash'),due.toString()),
+         metric(context,Icons.insights_outlined,bt('Accuracy','Точность','Aniqlik'),accuracy),
+       ];
+       return b.maxWidth>=480?Row(crossAxisAlignment:CrossAxisAlignment.start,children:items.map((w)=>Expanded(child:w)).toList()):Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:items);
+     }),
+     const SizedBox(height:24),
+     Text(bt('Add study material','Добавить учебный материал','O‘quv materialini qo‘shish'),style:t.textTheme.titleLarge?.copyWith(fontWeight:FontWeight.w600)),
+     const SizedBox(height:12),
+   ]);
+ }
  Widget buildPage(BuildContext context){
  if(!ready)return const Scaffold(body:Center(child:CircularProgressIndicator()));
  final due=cards.where((c)=>c.isDue(DateTime.now())).toList();
  final current=due.isEmpty?null:due.first;
  final e=exam;
  final views=<Widget>[AiChat(language:lang),
- ListView(padding:const EdgeInsets.all(20),children:[if(!cardsLoaded)Text(bt('Card storage unavailable. Changes are disabled.','Хранилище карточек недоступно. Изменения отключены.','Kartochka xotirasi mavjud emas.')),Text('LEARN WITHOUT LIMITS',style:Theme.of(context).textTheme.headlineSmall),Card(child:Padding(padding:const EdgeInsets.all(20),child:Wrap(spacing:24,runSpacing:12,children:[metric('Cards',cards.length.toString()),metric('Due',due.length.toString()),metric('Accuracy',cards.fold<int>(0,(a,c)=>a+c.attempts)==0?'—':'${(100*cards.fold<int>(0,(a,c)=>a+c.correct)/cards.fold<int>(0,(a,c)=>a+c.attempts)).round()}%')]))),TextField(controller:subject,decoration:InputDecoration(labelText:tr('Subject'))),TextField(controller:source,maxLines:5,decoration:InputDecoration(labelText:tr('Question|Answer (one per line)'))),FilledButton(onPressed:cardsLoaded?()=>import(context):null,child:Text(tr('Import cards'))),StudyAi(language:lang,exam:false,onAccept:(rows){if(!cardsLoaded||cards.length+rows.length>StudyBackup.maxCards)throw StateError('Card storage unavailable or limit reached');setState(()=>cards.addAll(rows));save();}),for(final c in cards) ListTile(title:Text(c.question),subtitle:Text(c.subject))]),
+ ListView(padding:const EdgeInsets.all(20),children:[if(!cardsLoaded)Text(bt('Card storage unavailable. Changes are disabled.','Хранилище карточек недоступно. Изменения отключены.','Kartochka xotirasi mavjud emas.')),studyOverview(context,due.length),TextField(controller:subject,decoration:InputDecoration(labelText:tr('Subject'),prefixIcon:const Icon(Icons.folder_outlined))),const SizedBox(height:12),TextField(controller:source,maxLines:5,decoration:InputDecoration(labelText:tr('Question|Answer (one per line)'))),const SizedBox(height:12),FilledButton.icon(onPressed:cardsLoaded?()=>import(context):null,icon:const Icon(Icons.add),label:Text(tr('Import cards'))),const SizedBox(height:16),StudyAi(language:lang,exam:false,onAccept:(rows){if(!cardsLoaded||cards.length+rows.length>StudyBackup.maxCards)throw StateError('Card storage unavailable or limit reached');setState(()=>cards.addAll(rows));save();}),for(final c in cards) ListTile(title:Text(c.question),subtitle:Text(c.subject))]),
  ListView(padding:const EdgeInsets.all(20),children:[if(!cardsLoaded) Text(tr('Unable to load cards')) else if(current==null) Text(tr('No cards due')) else ...[Text(current.question),if(revealed) Text(current.answer),SpeakText(text:revealed?current.answer:current.question,language:lang),if(!revealed) FilledButton(onPressed:()=>setState(()=>revealed=true),child:Text(tr('Reveal'))) else Row(children:[Expanded(child:OutlinedButton(onPressed:()=>setState((){current.review(false);revealed=false;save();}),child:Text(tr('Again')))),Expanded(child:FilledButton(onPressed:()=>setState((){current.review(true);revealed=false;save();}),child:Text(tr('Known'))))])]]),
  ListView(padding:const EdgeInsets.all(20),children:[FilledButton(onPressed:cards.isEmpty?null:()=>setState((){exam=ExamSession(cards);answer.clear();}),child:Text(tr('Start exam'))),StudyAi(language:lang,exam:true,onAccept:(rows){setState((){exam=ExamSession(rows);answer.clear();});}),if(e!=null) ...[if(e.finished) Text('Result: ${e.score.toStringAsFixed(1)}%') else ...[Text('Question ${e.index+1}/${e.cards.length}'),Text(e.cards[e.index].question),TextField(controller:answer),SpeakText(text:e.cards[e.index].question,language:lang),OutlinedButton.icon(onPressed:()async{final session=e;final question=e.index;final text=await voiceInput(context,lang);if(mounted&&text!=null&&identical(exam,session)&&session.index==question)answer.text=text;},icon:const Icon(Icons.mic),label:Text(lang=='ru'?'Ответ голосом':lang=='uz'?'Ovozli javob':'Voice answer')),FilledButton(onPressed:historyBusy||!historyReady?null:(){if(e.finished)return;setState((){e.submit(answer.text);answer.clear();});if(e.finished)recordExam(e,context);},child:Text(tr('Submit')))]]]),DocumentView(language:lang),StatisticsView(cards:cards,exams:exams,language:lang,historyReady:historyReady,onClear:()=>clearExams(context))];
  final destinations=[const NavigationDestination(icon:Icon(Icons.chat),label:'AI'),NavigationDestination(icon:Icon(Icons.school),label:tr('Study')),NavigationDestination(icon:Icon(Icons.repeat),label:tr('Review')),NavigationDestination(icon:Icon(Icons.quiz),label:tr('Exam')),NavigationDestination(icon:const Icon(Icons.description),label:lang=='ru'?'Файлы':lang=='uz'?'Fayllar':'Files'),NavigationDestination(icon:const Icon(Icons.bar_chart),label:lang=='ru'?'Стат.':lang=='uz'?'Stat.':'Stats')];
- return Scaffold(appBar:AppBar(title:const Text('INGENIUM EDU AI'),actions:[IconButton(tooltip:bt('Backup','Резервная копия','Zaxira nusxasi'),onPressed:cardsLoaded&&historyReady&&!historyBusy?()=>backup(context):null,icon:const Icon(Icons.backup_outlined)),IconButton(onPressed:toggleTheme,icon:Icon(dark?Icons.light_mode:Icons.dark_mode)),DropdownButton<String>(value:lang,items:const [DropdownMenuItem(value:'ru',child:Text('RU')),DropdownMenuItem(value:'uz',child:Text('UZ')),DropdownMenuItem(value:'en',child:Text('EN'))],onChanged:(v){if(v!=null)changeLanguage(v);})]),body:LayoutBuilder(builder:(context,b)=>b.maxWidth>=800?Row(children:[NavigationRail(selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),labelType:NavigationRailLabelType.all,destinations:[const NavigationRailDestination(icon:Icon(Icons.chat),label:Text('AI')),NavigationRailDestination(icon:Icon(Icons.school),label:Text(tr('Study'))),NavigationRailDestination(icon:Icon(Icons.repeat),label:Text(tr('Review'))),NavigationRailDestination(icon:Icon(Icons.quiz),label:Text(tr('Exam'))),NavigationRailDestination(icon:const Icon(Icons.description),label:Text(lang=='ru'?'Файлы':lang=='uz'?'Fayllar':'Files')),NavigationRailDestination(icon:const Icon(Icons.bar_chart),label:Text(lang=='ru'?'Статистика':lang=='uz'?'Statistika':'Stats'))]),Expanded(child:IndexedStack(index:page,children:views))]):IndexedStack(index:page,children:views)),bottomNavigationBar:MediaQuery.sizeOf(context).width<800?NavigationBar(selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),destinations:destinations):null);
+ return Scaffold(appBar:AppBar(title:const Text('INGENIUM EDU AI'),actions:[IconButton(tooltip:bt('Backup','Резервная копия','Zaxira nusxasi'),onPressed:cardsLoaded&&historyReady&&!historyBusy?()=>backup(context):null,icon:const Icon(Icons.backup_outlined)),IconButton(tooltip:bt('Switch theme','Сменить тему','Mavzuni almashtirish'),onPressed:toggleTheme,icon:Icon(dark?Icons.light_mode:Icons.dark_mode)),DropdownButton<String>(value:lang,items:const [DropdownMenuItem(value:'ru',child:Text('RU')),DropdownMenuItem(value:'uz',child:Text('UZ')),DropdownMenuItem(value:'en',child:Text('EN'))],onChanged:(v){if(v!=null)changeLanguage(v);})]),body:LayoutBuilder(builder:(context,b)=>b.maxWidth>=800?Row(children:[NavigationRail(selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),extended:b.maxWidth>=1050,minExtendedWidth:220,labelType:b.maxWidth>=1050?NavigationRailLabelType.none:NavigationRailLabelType.all,leading:Padding(padding:const EdgeInsets.symmetric(vertical:16),child:Icon(Icons.school_outlined,color:Theme.of(context).colorScheme.primary,size:28)),destinations:[const NavigationRailDestination(icon:Icon(Icons.chat),label:Text('AI')),NavigationRailDestination(icon:Icon(Icons.school),label:Text(tr('Study'))),NavigationRailDestination(icon:Icon(Icons.repeat),label:Text(tr('Review'))),NavigationRailDestination(icon:Icon(Icons.quiz),label:Text(tr('Exam'))),NavigationRailDestination(icon:const Icon(Icons.description),label:Text(lang=='ru'?'Файлы':lang=='uz'?'Fayllar':'Files')),NavigationRailDestination(icon:const Icon(Icons.bar_chart),label:Text(lang=='ru'?'Статистика':lang=='uz'?'Statistika':'Stats'))]),const VerticalDivider(width:1),Expanded(child:IndexedStack(index:page,children:views))]):IndexedStack(index:page,children:views)),bottomNavigationBar:MediaQuery.sizeOf(context).width<800?NavigationBar(selectedIndex:page,onDestinationSelected:(i)=>setState(()=>page=i),destinations:destinations):null);
  }
 }
