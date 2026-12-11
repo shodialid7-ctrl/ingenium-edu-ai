@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ['app/**', '.github/workflows/flutter-build.yml']
   workflow_dispatch:
+    inputs:
+      build_android:
+        description: 'Build Android (optional; Windows is the current priority)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -26,6 +31,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
   android:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_android }}
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 90
