@@ -39,3 +39,16 @@ Target: Windows 10/11 x64, portable unsigned Release bundle. Do not call this a 
 - [ ] Publish a clearly labeled Alpha only after the above checks, with checksums, limitations and instructions.
 
 Initial status: physical Windows checks not yet performed. CI success does not prove device functionality.
+
+## Quick evening test — Windows
+1. Open the repository Actions page, select the newest run with a successful Windows job and download `ingenium-windows-alpha`. The Android job may fail independently.
+2. Extract the entire ZIP to a normal user folder. Launch `ingenium_edu_ai.exe`; keep the accompanying DLLs and data directory.
+3. Test offline first: import `Question|Answer` rows in Study, complete a review and exam, open a local document, restart and verify persistence.
+4. Open AI Model Center, select 4 GB (no local recommendations), then 8 GB / Study (small models), and check coding and summary filters. Select a model or manually create a profile for Ollama, LM Studio or llama.cpp.
+5. For optional local AI, install a compatible engine separately, download a small model (e.g. `ollama pull qwen3:1.7b`), and start the engine. Select its exact model ID and loopback endpoint. Confirm each request. No engine or model is installed automatically.
+6. In AI chat enter custom instructions, save explicitly, restart and verify restoration; delete, restart and verify deletion. Instructions are unencrypted locally and sent with consent; do not put secrets in them.
+7. Disconnect network after model setup, repeat core study and local AI requests. Report model ID, RAM, CPU, GPU, OS, commit, errors and screenshots. 
+8. Whisper requires a separately obtained compatible GGML model. Try a short audio clip and record RAM/CPU.
+9. Test RU/UZ/EN and theme switching. If a launch error occurs, record its exact message (including missing DLL names). Do not disable Windows protections to launch an unsigned Alpha.
+
+The portable artifact is not a signed installer; Windows 10/11 compatibility and 4/8 GB RAM targets require actual device tests before certification.
