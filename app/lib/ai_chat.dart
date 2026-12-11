@@ -15,6 +15,9 @@ class _AiChatState extends State<AiChat> {
   final token = TextEditingController(), prompt = TextEditingController(), model = TextEditingController();
   final instructions = TextEditingController();
   final messages = <String>[];
+  bool preferencesBusy=false;
+  String? preferencesStatus;
+  static const preferencesKey='ai_custom_instructions_v1';
   AiProvider provider = AiProvider.offline;
   bool busy = false, consent = false, ready = false, vaultBusy = false;
   String? vaultStatus;
@@ -25,9 +28,29 @@ class _AiChatState extends State<AiChat> {
     try {
       final p=await SharedPreferences.getInstance();
       final saved=p.getStringList('ai_history')??[];
-      if(mounted)setState(()=>messages.addAll(saved));
+      final savedInstructions=p.getString(preferencesKey)??'';
+      if(mounted)setState((){
+        messages.addAll(saved);
+        instructions.text=savedInstructions.length<=1500?savedInstructions:'';
+      });
     } catch (_) {if(mounted)setState(()=>error='History could not be loaded');}
     finally {if(mounted)setState(()=>ready=true);}
+  }
+  Future<void> saveInstructions(bool remove) async {
+    if(!ready||busy||preferencesBusy)return;
+    final value=instructions.text.trim();
+    if(value.length>1500)return;
+    setState(()=>preferencesBusy=true);
+    try{
+      final p=await SharedPreferences.getInstance();
+      final ok=remove?await p.remove(preferencesKey):await p.setString(preferencesKey,value);
+      if(!ok)throw StateError('Preference save failed');
+      if(mounted)setState((){
+        if(remove){instructions.clear();consent=false;}
+        preferencesStatus=remove?(widget.language=='ru'?'Инструкции удалены':widget.language=='uz'?'Ko‘rsatmalar o‘chirildi':'Instructions removed'):(widget.language=='ru'?'Инструкции сохранены':widget.language=='uz'?'Ko‘rsatmalar saqlandi':'Instructions saved');
+      });
+    }catch(_){if(mounted)setState(()=>preferencesStatus=widget.language=='ru'?'Ошибка сохранения':widget.language=='uz'?'Saqlash xatosi':'Save failed');}
+    finally{if(mounted)setState(()=>preferencesBusy=false);}
   }
   Future<void> persist() async {
     final p=await SharedPreferences.getInstance();
@@ -107,10 +130,15 @@ class _AiChatState extends State<AiChat> {
         TextButton(onPressed:busy||vaultBusy?null:()=>manageKey('delete'),child:const Text('Delete saved key')),
       ]),
       if(vaultStatus!=null) Text(vaultStatus!),
-      TextField(controller:instructions,enabled:!busy,maxLength:1500,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:InputDecoration(
+      TextField(controller:instructions,enabled:ready&&!busy&&!preferencesBusy,maxLength:1500,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);},decoration:InputDecoration(
         labelText:widget.language=='ru'?'Мои инструкции для ИИ':widget.language=='uz'?'AI uchun ko‘rsatmalarim':'My AI instructions',
-        helperText:widget.language=='ru'?'Передаются вместе с запросом; не сохраняются.':widget.language=='uz'?'So‘rov bilan yuboriladi; saqlanmaydi.':'Sent with your message; not saved.',
+        helperText:widget.language=='ru'?'Передаются с запросом. Можно сохранить локально без шифрования.':widget.language=='uz'?'So‘rov bilan yuboriladi. Mahalliy shifrlanmagan saqlash ixtiyoriy.':'Sent with your message; optional unencrypted local storage.',
         hintText:widget.language=='ru'?'Например: объясняй как преподаватель, приводи примеры.':widget.language=='uz'?'Masalan: o‘qituvchi kabi tushuntir.':'For example: explain like a tutor, include examples.')),
+      Wrap(spacing:8,children:[
+        OutlinedButton(onPressed:ready&&!busy&&!preferencesBusy?()=>saveInstructions(false):null,child:Text(widget.language=='ru'?'Сохранить инструкции':widget.language=='uz'?'Ko‘rsatmalarni saqlash':'Save instructions')),
+        TextButton(onPressed:ready&&!busy&&!preferencesBusy?()=>saveInstructions(true):null,child:Text(widget.language=='ru'?'Удалить инструкции':widget.language=='uz'?'Ko‘rsatmalarni o‘chirish':'Delete instructions')),
+      ]),
+      if(preferencesStatus!=null)Text(preferencesStatus!),
       TextField(controller:prompt,enabled:!busy,maxLength:4000,maxLines:3,onChanged:(_){if(consent)setState(()=>consent=false);}),
       OutlinedButton.icon(onPressed:busy||vaultBusy?null:()async{
         final text=await voiceInput(context,widget.language);
