@@ -31,7 +31,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
   android:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_android }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_android) || (github.event_name == 'push' && github.ref == 'refs/heads/ui/windows-polish') }}
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 90

@@ -187,7 +187,7 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       if(identical(localManager,manager))localManager=null;
       if(mounted)setState(()=>downloading=false);
     }
-    if(mounted)await refreshModels();
+    if(mounted){final result=localStatus;await refreshModels();if(mounted&&result!=null)setState(()=>localStatus=result);}
   }
   Future<void> detectMemory() async {
     if(detecting)return;
@@ -242,7 +242,7 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       if(busy)const LinearProgressIndicator(),
       const SizedBox(height:12),
       Text(t('Recommended local models','Рекомендуемые локальные модели','Tavsiya etilgan mahalliy modellar'),style:Theme.of(context).textTheme.titleMedium),
-      Text(t('Select installed system RAM and a task. Estimates, not performance benchmarks. No automatic download.','Выберите объём RAM устройства и задачу. Это ориентиры, а не тест производительности. Автозагрузки нет.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Avtomatik yuklash yo‘q.')),
+      Text(t('Select installed system RAM and a task. Estimates, not performance benchmarks. Downloads require confirmation.','Выберите объём RAM устройства и задачу. Это ориентиры, а не тест производительности. Загрузка только с подтверждением.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Yuklash tasdiqlashni talab qiladi.')),
       if(Platform.isWindows)OutlinedButton.icon(onPressed:busy||detecting?null:detectMemory,icon:const Icon(Icons.memory),label:Text(detecting?t('Detecting…','Определение…','Aniqlanmoqda…'):t('Detect hardware','Определить оборудование','Qurilmani aniqlash'))),
       if(memoryStatus!=null)Text(memoryStatus!),
       if(hardware!=null)...[
@@ -282,7 +282,7 @@ class _ProfileDialogState extends State<_ProfileDialog>{
           trailing:Platform.isWindows&&!(installedModels?.contains(item.model)??false)?IconButton(tooltip:t('Download model','Загрузить модель','Modelni yuklash'),onPressed:busy||downloading||checkingLocal?null:()=>downloadModel(item),icon:const Icon(Icons.download)):Text('${item.ramGb}+ GB'),
           onTap:busy||downloading||checkingLocal?null:()=>Navigator.pop(context,item.toProfile()),
         ),
-      Text(t('Install and start Ollama separately, then run the pull command. For LM Studio or llama.cpp, create a custom profile with the exact model ID. Use small context sizes on limited RAM.','Установите и запустите Ollama отдельно, затем выполните команду pull. Для LM Studio или llama.cpp создайте свой профиль с точным ID модели. При малом объёме RAM выбирайте короткий контекст.','Ollama ni alohida o‘rnating va ishga tushiring, so‘ng pull buyrug‘ini bajaring. LM Studio yoki llama.cpp uchun aniq model ID bilan profil yarating. RAM kam bo‘lsa qisqa kontekstdan foydalaning.')),
+      Text(t('Install and start Ollama separately, then use the download button on Windows or run the pull command. For LM Studio or llama.cpp, create a custom profile with the exact model ID. Use small context sizes on limited RAM.','Установите и запустите Ollama отдельно, затем нажмите загрузку в Windows или выполните команду pull. Для LM Studio или llama.cpp создайте свой профиль с точным ID модели. При малом объёме RAM выбирайте короткий контекст.','Ollama ni alohida o‘rnating va ishga tushiring, so‘ng Windows da yuklash tugmasini yoki pull buyrug‘ini ishlating. LM Studio yoki llama.cpp uchun aniq model ID bilan profil yarating. RAM kam bo‘lsa qisqa kontekstdan foydalaning.')),
       const Divider(),
       Text(t('Your saved profiles','Ваши сохранённые профили','Saqlangan profillaringiz'),style:Theme.of(context).textTheme.titleMedium),
       for(final p in profiles)ListTile(title:Text(p.name),subtitle:Text('${p.provider.name} · ${p.model}'),onTap:busy||downloading||checkingLocal?null:()=>Navigator.pop(context,p),trailing:IconButton(tooltip:t('Delete','Удалить','O‘chirish'),onPressed:busy?null:()=>change(profiles.where((x)=>!identical(x,p)).toList()),icon:const Icon(Icons.delete_outline))),
