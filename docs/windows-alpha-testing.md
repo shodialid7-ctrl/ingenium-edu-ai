@@ -8,6 +8,17 @@ Target: Windows 10/11 x64, portable unsigned Release bundle. Do not call this a 
 - [ ] Download and extract the entire `ingenium-windows-alpha` artifact; keep all files together.
 
 ## Gate 2 — Physical Windows PC
+
+### Minimum hardware matrix (not yet validated)
+- [ ] Windows 10 22H2 x64, 4 GB system RAM, integrated graphics, 2-core CPU: core study, files, review, exam, persistence and backup.
+- [ ] Windows 11 x64, 4 GB system RAM, integrated graphics: same core tests (on supported OS hardware).
+- [ ] Windows 10 and 11 x64, 8 GB RAM: small quantized local AI model with a separate CPU-only loopback engine; record exact model, context, latency and peak combined RAM. Avoid assuming all models fit.
+- [ ] Optional dedicated GPU: verify acceleration through a compatible external inference engine, not required for app startup or study.
+- [ ] Start with no AI engine, API key, model or Internet; verify study remains available and no model loads automatically.
+- [ ] On the 4 GB profiles record idle/peak application RAM, total system RAM, CPU, startup time, responsiveness during document import, and repeated use; record any paging or crashes.
+- [ ] Test a small Whisper model on CPU independently from the local language model; record peak RAM and transcription latency.
+
+### Functional checks
 - [ ] Launch on a standard user account; no administrator privileges needed.
 - [ ] Open all six sections: AI, Study, Review, Exam, Files, Stats.
 - [ ] Resize window and test the navigation breakpoint at 800 logical pixels.
