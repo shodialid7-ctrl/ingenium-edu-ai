@@ -34,23 +34,39 @@ class DeviceMemory {
     final gib=bytes/(1024*1024*1024);
     return tiers.where((tier)=>tier<=gib).fold<int>(4,(a,b)=>b);
   }
-  static Future<int> detectWindowsBytes() async {
+  static Future<int> detectWindowsBytes() async =>
+    (await WindowsHardware.detect()).ramBytes;
+}
+
+class WindowsHardware {
+  final int ramBytes;
+  final String cpu;
+  final List<String> gpus;
+  const WindowsHardware(this.ramBytes,this.cpu,this.gpus);
+  factory WindowsHardware.fromJson(Map<String,dynamic> data) {
+    final ram=data['ram'];
+    if(ram is! int||ram<=0)throw const FormatException('Invalid RAM');
+    final cpu=data['cpu'];
+    final gpu=data['gpus'];
+    if(cpu is! String||gpu is! List)throw const FormatException('Invalid hardware response');
+    return WindowsHardware(ram,cpu.trim(),List.unmodifiable(gpu.whereType<String>().map((v)=>v.trim()).where((v)=>v.isNotEmpty)));
+  }
+  static Future<WindowsHardware> detect() async {
     if(!Platform.isWindows)throw UnsupportedError('Windows only');
     final root=Platform.environment['SystemRoot']??r'C:\Windows';
     final exe=File('$root\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
     final process=await Process.start(exe.path,[
       '-NoLogo','-NoProfile','-NonInteractive','-Command',
-      r'$ErrorActionPreference="Stop"; [long]((Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum)'
+      r'$ErrorActionPreference="Stop"; [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); $ram=[long]((Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum); $cpu=""; $gpus=@(); try {$cpu=([string]((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)).Trim()} catch {}; try {$gpus=@(Get-CimInstance Win32_VideoController | ForEach-Object { [string]$_.Name })} catch {}; @{ram=$ram;cpu=$cpu;gpus=$gpus} | ConvertTo-Json -Compress'
     ],runInShell:false);
     try{
       final results=await Future.wait<Object>([
         process.exitCode,
         process.stdout.transform(utf8.decoder).join(),
         process.stderr.drain<void>().then<Object>((_)=>''),
-      ]).timeout(const Duration(seconds:8));
-      final bytes=int.tryParse((results[1] as String).trim());
-      if(results[0]!=0||bytes==null||bytes<=0)throw const FormatException('RAM detection failed');
-      return bytes;
+      ]).timeout(const Duration(seconds:12));
+      if(results[0]!=0)throw const FormatException('Hardware detection failed');
+      return WindowsHardware.fromJson(Map<String,dynamic>.from(jsonDecode((results[1] as String).trim()) as Map));
     }finally{process.kill();}
   }
 }
@@ -117,12 +133,15 @@ class _ProfileDialogState extends State<_ProfileDialog>{
   int ramGb=4;
   bool detecting=false;
   String? memoryStatus;
+  WindowsHardware? hardware;
   Future<void> detectMemory() async {
     if(detecting)return;
     setState(()=>detecting=true);
     try{
-      final bytes=await DeviceMemory.detectWindowsBytes();
+      final detected=await WindowsHardware.detect();
+      final bytes=detected.ramBytes;
       if(mounted)setState((){
+        hardware=detected;
         ramGb=DeviceMemory.tierForBytes(bytes);
         final installed=(bytes/(1024*1024*1024)).toStringAsFixed(1);
         memoryStatus=t('Installed RAM: $installed GiB','Установлено RAM: $installed ГиБ','RAM: $installed GiB');
@@ -169,8 +188,13 @@ class _ProfileDialogState extends State<_ProfileDialog>{
       const SizedBox(height:12),
       Text(t('Recommended local models','Рекомендуемые локальные модели','Tavsiya etilgan mahalliy modellar'),style:Theme.of(context).textTheme.titleMedium),
       Text(t('Select installed system RAM and a task. Estimates, not performance benchmarks. No automatic download.','Выберите объём RAM устройства и задачу. Это ориентиры, а не тест производительности. Автозагрузки нет.','RAM hajmi va vazifani tanlang. Bu taxminiy tavsiya, qurilma sinovi emas. Avtomatik yuklash yo‘q.')),
-      if(Platform.isWindows)OutlinedButton.icon(onPressed:busy||detecting?null:detectMemory,icon:const Icon(Icons.memory),label:Text(detecting?t('Detecting…','Определение…','Aniqlanmoqda…'):t('Detect installed RAM','Определить RAM устройства','RAM hajmini aniqlash'))),
+      if(Platform.isWindows)OutlinedButton.icon(onPressed:busy||detecting?null:detectMemory,icon:const Icon(Icons.memory),label:Text(detecting?t('Detecting…','Определение…','Aniqlanmoqda…'):t('Detect hardware','Определить оборудование','Qurilmani aniqlash'))),
       if(memoryStatus!=null)Text(memoryStatus!),
+      if(hardware!=null)...[
+        if(hardware!.cpu.isNotEmpty)Text('CPU: ${hardware!.cpu}'),
+        if(hardware!.gpus.isNotEmpty)Text('GPU: ${hardware!.gpus.join(" / ")}'),
+        Text(t('GPU memory is not verified. Recommendations use system RAM only.','Видеопамять не проверена. Рекомендации основаны только на системной RAM.','Video xotira tekshirilmagan. Tavsiyalar tizim RAM hajmiga asoslangan.')),
+      ],
       DropdownButton<int>(isExpanded:true,value:ramGb,items:[for(final size in DeviceMemory.tiers)DropdownMenuItem(value:size,child:Text('$size GB RAM'))],onChanged:busy||detecting?null:(v){if(v!=null)setState(()=>ramGb=v);}),
       DropdownButton<ModelTask>(isExpanded:true,value:task,items:[for(final item in ModelTask.values)DropdownMenuItem(value:item,child:Text(taskLabel(item)))],onChanged:busy?null:(v){if(v!=null)setState(()=>task=v);}),
       if(ramGb<8)Text(t('Use offline study or optional cloud AI. Local AI is not recommended.','Используйте автономную учёбу или облачный ИИ. Локальный ИИ не рекомендуется.','Oflayn ta’lim yoki bulut AI dan foydalaning. Mahalliy AI tavsiya etilmaydi.')),
