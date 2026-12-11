@@ -3,6 +3,14 @@ import 'package:ingenium_edu_ai/model_profiles.dart';
 import 'package:ingenium_edu_ai/ai_engine.dart';
 
 void main() {
+  test('installed RAM maps conservatively to supported tiers', () {
+    const gb=1024*1024*1024;
+    for(final pair in {2:4,4:4,6:4,8:8,12:12,16:16,24:16,32:32,48:32,64:64,128:64}.entries){
+      expect(DeviceMemory.tierForBytes(pair.key*gb),pair.value);
+    }
+    expect(DeviceMemory.tierForBytes(8*gb-1),4);
+    expect(()=>DeviceMemory.tierForBytes(0),throwsFormatException);
+  });
   test('4 GB is below every local AI recommendation', () {
     for (final task in ModelTask.values) {
       expect(LocalModelRecommendation.forDevice(4, task), isEmpty);
