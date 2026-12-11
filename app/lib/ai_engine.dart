@@ -12,6 +12,7 @@ class AiEngine {
     required bool consent,
     String apiKey = '',
     String localUrl = 'http://127.0.0.1:11434/v1/chat/completions',
+    int localMaxTokens = 768,
   }) async {
     if (provider == AiProvider.offline || !consent) {
       throw StateError('AI disabled or consent missing');
@@ -21,6 +22,9 @@ class AiEngine {
       throw ArgumentError('Invalid message or model');
     }
     final local = provider == AiProvider.local;
+    if (local && (localMaxTokens < 128 || localMaxTokens > 4096)) {
+      throw ArgumentError('Local token limit must be between 128 and 4096');
+    }
     if (!local && apiKey.trim().isEmpty) throw ArgumentError('API key required');
     final gemini = provider == AiProvider.gemini;
     final Uri uri;
@@ -54,7 +58,9 @@ class AiEngine {
     final body = gemini
         ? {'systemInstruction': {'parts': [{'text': instruction}]},
            'contents': [{'parts': [{'text': message}]}]}
-        : {'model': model, 'stream': false, 'messages': [
+        : {'model': model, 'stream': false,
+           if (local) 'max_tokens': localMaxTokens,
+           'messages': [
            {'role': 'system', 'content': instruction},
            {'role': 'user', 'content': message}]};
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
@@ -68,7 +74,7 @@ class AiEngine {
             gemini ? apiKey.trim() : 'Bearer ${apiKey.trim()}');
       }
       request.write(jsonEncode(body));
-      final response = await request.close().timeout(const Duration(seconds: 120));
+      final response = await request.close().timeout(Duration(seconds: local ? 240 : 120));
       if (response.statusCode != 200) {
         throw HttpException('Provider HTTP ${response.statusCode}');
       }
