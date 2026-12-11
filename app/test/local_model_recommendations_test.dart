@@ -3,6 +3,23 @@ import 'package:ingenium_edu_ai/model_profiles.dart';
 import 'package:ingenium_edu_ai/ai_engine.dart';
 
 void main() {
+  test('Windows hardware parser accepts multiple adapters and preserves RAM', () {
+    final hardware = WindowsHardware.fromJson({
+      'ram': 8 * 1024 * 1024 * 1024,
+      'cpu': ' Intel Core i5 ',
+      'gpus': [' Intel UHD ', ' NVIDIA GeForce RTX 2050 ', ''],
+    });
+    expect(hardware.cpu, 'Intel Core i5');
+    expect(hardware.gpus, ['Intel UHD', 'NVIDIA GeForce RTX 2050']);
+    expect(DeviceMemory.tierForBytes(hardware.ramBytes), 8);
+  });
+  test('Windows hardware parser permits unknown CPU and GPU but rejects invalid RAM', () {
+    final hardware = WindowsHardware.fromJson({'ram': 4096, 'cpu': '', 'gpus': []});
+    expect(hardware.gpus, isEmpty);
+    expect(hardware.cpu, isEmpty);
+    expect(() => WindowsHardware.fromJson({'ram': 0, 'cpu': '', 'gpus': []}), throwsFormatException);
+    expect(() => WindowsHardware.fromJson({'ram': 8, 'cpu': '', 'gpus': 'invalid'}), throwsFormatException);
+  });
   test('installed RAM maps conservatively to supported tiers', () {
     const gb=1024*1024*1024;
     for(final pair in {2:4,4:4,6:4,8:8,12:12,16:16,24:16,32:32,48:32,64:64,128:64}.entries){
